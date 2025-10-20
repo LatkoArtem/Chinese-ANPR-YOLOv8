@@ -1,0 +1,8 @@
+ultralytics
+easyocr
+opencv-python
+pandas
+matplotlib
+pyyaml
+tqdm
+yt-dlp

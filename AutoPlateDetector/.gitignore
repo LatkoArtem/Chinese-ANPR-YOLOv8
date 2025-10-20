@@ -1,0 +1,30 @@
+# Python & Virtual Environments
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+venv/
+env/
+.venv/
+
+# Jupyter
+.ipynb_checkpoints/
+.config/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Kaggle/Project specific (з вашого ноутбука)
+/kaggle/working/labels/
+/kaggle/working/images/
+/kaggle/working/cropped_plates/
+/kaggle/working/my_dataset/
+/kaggle/working/output/
+/runs/
+data.yaml
+
+# Вихідні медіа файли
+*.mp4
+*.webm
+*.png
