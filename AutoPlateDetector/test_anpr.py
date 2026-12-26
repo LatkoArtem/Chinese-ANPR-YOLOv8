@@ -6,6 +6,9 @@ Everything around them is real: the video files, ByteTrack, cropping, voting, th
 import ast
 import csv
 import json
+import os
+import subprocess
+import sys
 from collections import Counter
 from itertools import count
 from pathlib import Path
@@ -263,14 +266,24 @@ def test_same_seed_gives_the_same_plates(tmp_path):
     assert a == b != c
 
 
+def test_demo_prints_chinese_on_any_console(tmp_path):
+    done = subprocess.run([sys.executable, HERE / "make_demo.py", "--cars", "1"], cwd=tmp_path, capture_output=True,
+                          env={**os.environ, "PYTHONUTF8": "0", "PYTHONIOENCODING": "cp1251"})
+    assert done.returncode == 0, done.stderr.decode()
+    assert done.stdout.decode("utf-8")[10:17] == make_demo.make(tmp_path / "again.mp4", cars=1)[0]
+
+
 def test_score(tmp_path):
     truth, readings = tmp_path / "t.csv", tmp_path / "r.csv"
-    truth.write_text("frame,plate,x1,y1,x2,y2\n" + "".join(f"{n},宁Z20F65,10,10,50,30\n" for n in range(4)), "utf-8")
+    truth.write_text("frame,plate,x1,y1,x2,y2\n" + "".join(f"{n},宁Z20F65,10,10,50,30\n" for n in range(4))
+                     + "9,青Y7K310,10,10,50,30\n", "utf-8")
     readings.write_text("frame,track,x1,y1,x2,y2,reading,voted\n"
                         "0,1,11,10,50,30,宁Z20F65,宁Z20F65\n"
                         "1,1,11,10,50,30,宁Z2,宁Z20F65\n"
                         "2,1,11,10,50,30,宁Z20F66,宁Z20F66\n"
-                        "2,2,200,10,250,30,宁Z20F65,宁Z20F65\n", "utf-8")
-    assert score(truth, readings) == {"views": 4, "seen": 3, "extra": 1, "one": 1, "voted": 2, "plates": 1, "final": 1}
+                        "2,2,200,10,250,30,宁Z20F65,宁Z20F65\n"
+                        "9,3,10,10,50,30,青Y7K31Q,青Y7K31Q\n", "utf-8")
+    assert score(truth, readings) == {"views": 5, "seen": 4, "extra": 1, "one": 1, "voted": 2, "plates": 2, "final": 1,
+                                      "province": 2, "rest": 1}
     assert overlap((0, 0, 10, 10), (5, 0, 15, 10)) == pytest.approx(1 / 3)
     assert overlap((0, 0, 10, 10), (20, 20, 30, 30)) == 0

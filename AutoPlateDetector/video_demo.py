@@ -159,6 +159,7 @@ def main():
     p.add_argument("--upscale", type=float, default=2, help="enlarge a plate this many times before OCR (default 2)")
     p.add_argument("--out", type=Path, default=Path("output"), help="folder for the results (default output)")
     a = p.parse_args()
+    sys.stdout.reconfigure(encoding="utf-8")  # Git Bash on Windows cannot print 宁 without this
     if a.upscale <= 0:
         p.error("--upscale must be above 0")
     is_link = re.match(r"https?://", a.video)
@@ -181,7 +182,8 @@ def main():
     print(f"Done in {time.time() - start:.0f} s")
     for track, readings in tracks.items():
         best = vote(readings)
-        print(f"  plate {track}: {best or 'not read'}, {readings.count(best)} of {len(readings)} readings agree")
+        same = sum(r[1:] == best[1:] for r in readings) if best else 0
+        print(f"  plate {track}: {best or 'not read'}, letters and digits the same in {same} of {len(readings)} readings")
     if not tracks:
         print("  no plates found")
     print(f"Video: {out_video}\nEvery reading: {out_csv}")

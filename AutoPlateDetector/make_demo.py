@@ -10,6 +10,7 @@ these letters, so they should not match a real car.
 import argparse
 import csv
 import random
+import sys
 from pathlib import Path
 
 import cv2
@@ -137,4 +138,5 @@ if __name__ == "__main__":
     a = p.parse_args()
     if a.cars < 1:
         p.error("--cars must be at least 1")
+    sys.stdout.reconfigure(encoding="utf-8")  # Git Bash on Windows cannot print 宁 without this
     print(f"{a.out}: {', '.join(make(a.out, a.cars, a.seed))}")

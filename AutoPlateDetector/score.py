@@ -40,8 +40,11 @@ def score(truth_csv, readings_csv):
         one += row["reading"] == best[1]
         voted += row["voted"] == best[1]
         by_plate[best[1]].append(row["reading"])
+    final = [(vote(readings), plate) for plate, readings in by_plate.items()]
     return {"views": sum(map(len, truth.values())), "seen": seen, "extra": extra, "one": one, "voted": voted,
-            "plates": len(plates), "final": sum(vote(r) == plate for plate, r in by_plate.items())}
+            "plates": len(plates), "final": sum(read == plate for read, plate in final),
+            "province": sum(read[:1] == plate[0] for read, plate in final),
+            "rest": sum(read[1:] == plate[1:] for read, plate in final)}
 
 
 if __name__ == "__main__":
@@ -56,3 +59,5 @@ if __name__ == "__main__":
     print(f"read right from a single frame:          {part(s['one'], s['seen'])}")
     print(f"right after a vote over 5 frames:        {part(s['voted'], s['seen'])}")
     print(f"right after a vote over the whole track: {part(s['final'], s['plates'])}")
+    print(f"  the province:                          {part(s['province'], s['plates'])}")
+    print(f"  the six letters and digits:            {part(s['rest'], s['plates'])}")
