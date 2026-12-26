@@ -1,0 +1,105 @@
+Readings of the drawn videos, December 2026. The lines with the frame counter are left out.
+No setting was chosen on many.mp4: the margin and the vote were picked on another video, seed 1.
+
+$ python make_demo.py
+demo.mp4: 闽YCS871, 浙ZP8JUJ, 吉ZKVGEX, 浙YWP649
+$ python video_demo.py demo.mp4
+Running on NVIDIA GeForce RTX 3050 Laptop GPU
+Done in 48 s
+  plate 1: 闽YC5871, 19 of 50 readings agree
+  plate 2: 浙ZP8JUJ, 6 of 49 readings agree
+  plate 3: 吉ZKVGEX, 18 of 49 readings agree
+  plate 4: 浙YWP649, 3 of 49 readings agree
+Video: output\demo_plates.mp4
+Every reading: output\demo_plates.csv
+$ python score.py demo_truth.csv output/demo_plates.csv
+plates found, frame by frame:            197 of 200 (98.5%)
+boxes where there is no plate:           0
+read right from a single frame:          28 of 197 (14.2%)
+right after a vote over 5 frames:        45 of 197 (22.8%)
+right after a vote over the whole track: 3 of 4 (75.0%)
+  the province:                          4 of 4 (100.0%)
+  the six letters and digits:            3 of 4 (75.0%)
+
+$ python make_demo.py --cars 26 --seed 2 --out many.mp4
+many.mp4: 沪WFZLVS, 沪ZL318Z, 桂YCBZ5W, 桂WMRQBM, 桂ZZ8M42, 宁YYZ4L1, 辽YT788Y, 豫Y57QWL, 湘YV8982, 湘ZZEXAN, 藏WTQG9J, 蒙W3CDZZ, 皖WHEBCB, 晋ZM9A0C, 沪WYHUX7, 琼ZCS1K6, 陕YGB4J9, 湘ZWKXSS, 藏WJDSCJ, 豫ZQ8CRQ, 津ZQZS3T, 冀W02LH8, 渝WMQGPB, 豫Y0PP33, 贵W29MG6, 渝ZZUZVB
+$ python video_demo.py many.mp4
+Running on NVIDIA GeForce RTX 3050 Laptop GPU
+Done in 276 s
+  plate 1: 赣WFZLVS, 2 of 50 readings agree
+  plate 2: 沪2L3182, 0 of 49 readings agree
+  plate 3: 川YCBZSW, 6 of 49 readings agree
+  plate 4: 鄂WMRQBM, 14 of 49 readings agree
+  plate 5: 鄂28M427, 1 of 49 readings agree
+  plate 6: 宁YYZ4LJ, 4 of 49 readings agree
+  plate 7: 辽T78817, 8 of 49 readings agree
+  plate 8: 豫57Q1L7, 15 of 49 readings agree
+  plate 9: 川YV8982, 5 of 49 readings agree
+  plate 10: 宁ZZEXAN, 16 of 49 readings agree
+  plate 11: 藏WTQG9J, 4 of 49 readings agree
+  plate 12: 蒙E3C0ZZ, 1 of 49 readings agree
+  plate 13: 皖HEBCBL, 6 of 49 readings agree
+  plate 14: 晋ZM9A0C, 7 of 49 readings agree
+  plate 15: 宁YHUX77, 3 of 49 readings agree
+  plate 16: 闽ZCS1KG, 7 of 49 readings agree
+  plate 17: 陕YGB4J9, 10 of 49 readings agree
+  plate 18: 宁ZWKXSS, 3 of 49 readings agree
+  plate 19: 闽WJDSCJ, 2 of 49 readings agree
+  plate 20: 豫ZQ8CRQ, 22 of 49 readings agree
+  plate 21: 津Q25317, 11 of 49 readings agree
+  plate 22: 冀W02LH8, 7 of 49 readings agree
+  plate 23: 渝WMQGPB, 3 of 49 readings agree
+  plate 24: 豫Y0PP33, 13 of 49 readings agree
+  plate 25: 贵291667, 10 of 49 readings agree
+  plate 26: 藏ZZUZVB, 4 of 49 readings agree
+Video: output\many_plates.mp4
+Every reading: output\many_plates.csv
+$ python score.py many_truth.csv output/many_plates.csv
+plates found, frame by frame:            1275 of 1300 (98.1%)
+boxes where there is no plate:           0
+read right from a single frame:          88 of 1275 (6.9%)
+right after a vote over 5 frames:        129 of 1275 (10.1%)
+right after a vote over the whole track: 7 of 26 (26.9%)
+  the province:                          15 of 26 (57.7%)
+  the six letters and digits:            14 of 26 (53.8%)
+
+The same video without enlarging the plates:
+$ python video_demo.py many.mp4 --upscale 1 --out x1
+Running on NVIDIA GeForce RTX 3050 Laptop GPU
+Done in 266 s
+  plate 1: 宁WFZLVS, 1 of 50 readings agree
+  plate 2: 川2L3182, 0 of 49 readings agree
+  plate 3: 川YCBZSW, 9 of 49 readings agree
+  plate 4: 鄂WMRQBM, 16 of 49 readings agree
+  plate 5: 鄂28M427, 3 of 49 readings agree
+  plate 6: 宁YYZ4LJ, 3 of 49 readings agree
+  plate 7: 辽YT7881, 5 of 49 readings agree
+  plate 8: 豫57Q1L7, 13 of 49 readings agree
+  plate 9: 川YV8982, 5 of 49 readings agree
+  plate 10: 宁ZZEXAN, 13 of 49 readings agree
+  plate 11: 川WTQG9J, 3 of 49 readings agree
+  plate 12: 蒙E3C0ZZ, 2 of 49 readings agree
+  plate 13: 皖WHEBCB, 4 of 49 readings agree
+  plate 14: 晋ZM9A0C, 9 of 49 readings agree
+  plate 15: 宁YHUX77, 3 of 49 readings agree
+  plate 16: 闽ZCS1KG, 7 of 49 readings agree
+  plate 17: 陕YGB4J9, 15 of 49 readings agree
+  plate 18: 川ZWKXSS, 6 of 49 readings agree
+  plate 19: 闽WJDSCJ, 3 of 49 readings agree
+  plate 20: 豫ZQ8CRQ, 17 of 49 readings agree
+  plate 21: 津Q25317, 11 of 49 readings agree
+  plate 22: 冀W02LH8, 6 of 49 readings agree
+  plate 23: 渝MQGPBJ, 8 of 49 readings agree
+  plate 24: 豫Y0PP33, 15 of 49 readings agree
+  plate 25: 贵291667, 11 of 49 readings agree
+  plate 26: 藏ZZUZVB, 6 of 49 readings agree
+Video: x1\many_plates.mp4
+Every reading: x1\many_plates.csv
+$ python score.py many_truth.csv x1/many_plates.csv
+plates found, frame by frame:            1275 of 1300 (98.1%)
+boxes where there is no plate:           0
+read right from a single frame:          88 of 1275 (6.9%)
+right after a vote over 5 frames:        131 of 1275 (10.3%)
+right after a vote over the whole track: 6 of 26 (23.1%)
+  the province:                          13 of 26 (50.0%)
+  the six letters and digits:            14 of 26 (53.8%)
