@@ -34,7 +34,7 @@ flowchart LR
 1. **Detector.** Finds every plate on the frame.
 2. **Tracker.** Gives each plate a number and keeps it while the plate moves, so that readings of one car stay together.
 3. **Reader.** Two EasyOCR models read the plate. The Chinese one gets only the left 17% of the plate, where the province is. The English one reads the six letters and digits. Both may answer only with characters that exist on plates: 31 provinces, 10 digits and 24 letters, without I and O.
-4. **Vote.** One frame is often misread, so the script takes a vote over the last five readings of the plate. The province and the six letters and digits are counted apart, because two models read them, so the text on the video can join parts of different readings. A reading with missing characters does not count for the letters and digits. When the video ends, the script prints the same vote over all readings of each plate.
+4. **Vote.** One frame is often misread, so the script takes a vote over the last five readings of the plate. The province and the six letters and digits are voted on separately, because two models read them, so the text on the video can join parts of different readings. A reading with missing characters does not count for the letters and digits. When the video ends, the script prints the same vote over all readings of each plate.
 
 ## The detector works well, the reading does not yet
 
@@ -118,7 +118,7 @@ With the real models, the drawn videos above were measured. A street video from 
 - Has not been measured on real plates. CCPD file names also hold the text of the plate, and the notebook already cuts plates out of the test photos together with it, 4,997 in the saved run. So this is the next thing to measure, but it needs the 26 GB dataset.
 - Reads tilted plates as they are. CCPD gives the four corners of each plate, so they could be straightened first.
 - Knows only plates with seven characters. Green plates of electric cars have eight, and one gets lost.
-- Is slow: the plates are read one by one. Six seconds of video took 45 seconds on an RTX 3050 and at least 5 minutes on the CPU of the same laptop.
+- Is slow: the plates are read one by one. Six seconds of video took 45 seconds on an RTX 3050 and about 5 minutes at best on the CPU of the same laptop.
 - Keeps the number of a plate only while the detector sees it. After a long gap the same car gets a new number.
 
 ## License
