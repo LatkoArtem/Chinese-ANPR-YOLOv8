@@ -7,6 +7,7 @@ import ast
 import csv
 import json
 from collections import Counter
+from itertools import count
 from pathlib import Path
 
 import cv2
@@ -90,10 +91,11 @@ def test_two_models_make_one_reading(chinese, english, plate):
 
 def test_vote():
     assert vote(["宁Z20F65", "宁Z2AF65", "宁Z20F65"]) == "宁Z20F65"
-    assert vote(["宁Z20F6S", "宁220F65", "青Z20F65"]) == "宁Z20F65", "each character is voted for on its own"
+    assert vote(["青Z20F65", "宁Z20F65", "宁220F6S"]) == "宁Z20F65", "the province is voted for on its own"
     assert vote(["宁Z20", "宁Z20", "宁Z20F65"]) == "宁Z20F65", "an incomplete reading does not count"
     assert vote(["?Z20F65", "?Z20F65", "宁Z20F65"]) == "宁Z20F65", "one read province beats two unread"
     assert vote(["?Z20F65"]) == "?Z20F65"
+    assert vote(["宁", "宁Z2", "青Z20F65"]) == "宁Z20F65", "a province counts even if the rest was cut"
     assert vote(["?", "宁Z"]) == vote([]) == ""
 
 
@@ -115,14 +117,16 @@ BLUES = {(200, 40, 20): "宁Z20F65", (170, 120, 20): "青Y7K310"}  # colour of t
 
 def detector():
     """A real YOLO object with an untrained network. Its boxes are replaced with the coloured
-    rectangles of the test video before ByteTrack sees them."""
+    rectangles of the test video before ByteTrack sees them, in another order on every second frame."""
     from ultralytics import YOLO
     from ultralytics.engine.results import Boxes
+
+    turn = count()
 
     def coloured_boxes(predictor):
         for result in predictor.results:
             found = []
-            for colour in BLUES:
+            for colour in list(BLUES)[::(-1) ** next(turn)]:
                 near = (np.abs(result.orig_img.astype(int) - colour).max(axis=2) < 40).astype(np.uint8)
                 spot = max(cv2.findContours(near, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)[0], key=cv2.contourArea)
                 x, y, w, h = cv2.boundingRect(spot)
@@ -193,9 +197,10 @@ def test_voting_removes_single_misreadings(run):
 
 
 def test_plate_is_enlarged_before_ocr(run):
-    # The plate is 90 x 30 pixels. The English model gets all of it twice as large, the Chinese one its left 17%.
+    # The plate is 90 x 30 pixels. The English model gets all of it with a margin of 2, the Chinese one its
+    # left 17%, both twice as large.
     chinese, english = (np.median(model.sizes, axis=0) for model in run[3])
-    assert abs(english[0] - 60) <= 6 and abs(english[1] - 180) <= 8
+    assert abs(english[0] - 68) <= 6 and abs(english[1] - 188) <= 8
     assert abs(chinese[0] - 60) <= 6 and abs(chinese[1] - 31) <= 3
 
 

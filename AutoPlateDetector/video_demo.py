@@ -11,8 +11,9 @@ import csv
 import re
 import sys
 import time
-from collections import Counter, defaultdict, deque
+from collections import defaultdict, deque
 from pathlib import Path
+from statistics import mode
 
 import cv2
 import numpy as np
@@ -34,10 +35,11 @@ FIELDS = ["frame", "track", "x1", "y1", "x2", "y2", "reading", "voted"]
 
 
 def vote(readings):
-    """The most frequent character at every position. Only complete readings take part."""
-    full = [r for r in readings if len(r) == PLATE_LENGTH]
-    seen = [[c for c in column if c != UNKNOWN] for column in zip(*full)]
-    return "".join(Counter(column).most_common(1)[0][0] if column else UNKNOWN for column in seen)
+    """The most frequent province with the most frequent letters and digits: two models read them, so
+    they are counted apart. Readings that lack some of the six letters and digits do not count for these."""
+    provinces = [r[0] for r in readings if r[0] != UNKNOWN]
+    rests = [r[1:] for r in readings if len(r) == PLATE_LENGTH]
+    return (mode(provinces) if provinces else UNKNOWN) + mode(rests) if rests else ""
 
 
 def get_plate_crop(frame, box, pad=0, right=1):
@@ -61,7 +63,7 @@ def ocr_plate(readers, frame, box, upscale):
     chinese, english = readers
     province = read_line(chinese, get_plate_crop(frame, box, right=PROVINCE_PART), PROVINCES, upscale)[:1]
     # The English model turns the province into some letters first, so the end of the line is taken.
-    rest = read_line(english, get_plate_crop(frame, box), ALPHANUM, upscale)[1 - PLATE_LENGTH:]
+    rest = read_line(english, get_plate_crop(frame, box, pad=2), ALPHANUM, upscale)[1 - PLATE_LENGTH:]
     return (province or UNKNOWN) + rest
 
 
