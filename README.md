@@ -112,7 +112,7 @@ The tests need no weights: the detector's network and EasyOCR are replaced with 
 
 What was checked and how:
 
-- With the real models: the demo and the longer drawn video above, on a GPU, and the commands of this page from a fresh clone on the CPU.
+- With the real models: the demo and the longer drawn video above, on a GPU, and the commands of this page from fresh clones, on the CPU and on the GPU.
 - By eye only: the street video from the notebook, downloaded by its link. Its plates belong to real people, so nothing from it is shown here. A blue plate seen straight on was read right, tilted and green ones mostly were not, and words on a shop sign were taken for a plate.
 - With stand-ins: the tests.
 - Not checked: how many real plates are read right, and training from zero.
