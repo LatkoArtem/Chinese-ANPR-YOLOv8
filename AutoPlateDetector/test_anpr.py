@@ -111,6 +111,7 @@ def test_font_and_ocr_know_every_character():
     for char in PROVINCES + ALPHANUM:
         assert bytes(font.getmask(char)) != missing, char
         assert char in charset, char
+    assert bytes(font.getmask(video_demo.UNKNOWN)) != missing
 
 
 # --- The whole video --------------------------------------------------------------------
