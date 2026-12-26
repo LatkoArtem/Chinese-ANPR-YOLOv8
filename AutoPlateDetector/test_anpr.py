@@ -9,7 +9,10 @@ import json
 import os
 import subprocess
 import sys
+import threading
 from collections import Counter
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from itertools import count
 from pathlib import Path
 
@@ -177,13 +180,21 @@ def run(tmp_path_factory):
     folder = tmp_path_factory.mktemp("run")
     write_video(folder / "in.mp4")
     models = Model(slice(0, 1)), Model(slice(1, 7))
-    tracks = video_demo.process(folder / "in.mp4", folder / "out.mp4", folder / "out.csv", detector(), models)
+    drawn, draw_plate = [], video_demo.draw_plate
+
+    def draw_and_note(frame, box, crop, text, font):
+        drawn.append([*map(str, box), text])
+        draw_plate(frame, box, crop, text, font)
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(video_demo, "draw_plate", draw_and_note)
+        tracks = video_demo.process(folder / "in.mp4", folder / "out.mp4", folder / "out.csv", detector(), models)
     with open(folder / "out.csv", newline="", encoding="utf-8") as f:
-        return folder, tracks, list(csv.DictReader(f)), models
+        return folder, tracks, list(csv.DictReader(f)), models, drawn
 
 
 def test_a_moving_plate_keeps_its_number(run):
-    _, tracks, rows, _ = run
+    _, tracks, rows, *_ = run
     assert len(tracks) == 2
     assert {len(readings) for readings in tracks.values()} == {24}
     for track in tracks:
@@ -192,7 +203,7 @@ def test_a_moving_plate_keeps_its_number(run):
 
 
 def test_voting_removes_single_misreadings(run):
-    _, tracks, rows, _ = run
+    _, tracks, rows, *_ = run
     assert {vote(readings) for readings in tracks.values()} == set(BLUES.values())
     wrong = [r for r in rows if r["reading"] not in BLUES.values()]
     assert len(wrong) == 16
@@ -221,6 +232,24 @@ def test_result_is_a_video_with_the_plates_drawn(run):
     assert white(before) == 0 and white(frame) > 5000
 
 
+def test_the_voted_text_is_what_gets_drawn(run):
+    _, _, rows, _, drawn = run
+    assert drawn == [[r[k] for k in ("x1", "y1", "x2", "y2", "voted")] for r in rows]
+    assert any(r["voted"] != r["reading"] for r in rows)
+
+
+def test_plate_gets_a_box_a_text_and_an_enlarged_copy():
+    font = ImageFont.truetype(str(HERE / "fonts/NotoSansSC-Bold-plates.otf"), 32)
+    frame, blue = np.full((360, 640, 3), 90, np.uint8), (200, 40, 20)
+    video_demo.draw_plate(frame, (300, 200, 400, 230), np.full((30, 100, 3), blue, np.uint8), "宁Z20F65", font)
+    for x, y in ((300, 200), (400, 230), (350, 200), (350, 230), (300, 215), (400, 215)):
+        assert tuple(frame[y, x]) == (0, 255, 0), "the box is green"
+    text, copy = frame[95:145, 300:500], frame[145:195, 300:500]
+    black = (text.max(axis=2) < 60).nonzero()
+    assert len(black[0]) > 1000 and np.ptp(black[1]) > 100, "seven characters, black on white"
+    assert (copy == blue).all()
+
+
 @pytest.mark.parametrize("box", [(0, 0, 60, 20), (580, 340, 639, 359), (300, 90, 400, 120)])
 def test_sign_stays_inside_the_frame(box):
     frame = np.zeros((360, 640, 3), np.uint8)
@@ -243,6 +272,37 @@ def test_file_that_is_not_a_video(tmp_path):
     (tmp_path / "text.mp4").write_text("hello")
     with pytest.raises(SystemExit, match="Cannot open"):
         video_demo.process(tmp_path / "text.mp4", tmp_path / "o.mp4", tmp_path / "o.csv", None, None)
+
+
+@pytest.fixture
+def site(tmp_path):
+    """A folder that a local web server shows, and its address."""
+    (tmp_path / "site").mkdir()
+    handler = partial(SimpleHTTPRequestHandler, directory=tmp_path / "site")
+    with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        yield tmp_path / "site", f"http://127.0.0.1:{server.server_port}"
+        server.shutdown()
+
+
+def test_link_to_a_video_file(site, tmp_path):
+    folder, address = site
+    for frames in (3, 5):  # the second video has the same name and must not be taken for the first
+        write_video(folder / "road.mp4", frames)
+        got = video_demo.download(f"{address}/road.mp4", tmp_path)
+        assert got.read_bytes() == (folder / "road.mp4").read_bytes()
+    with pytest.raises(SystemExit, match="not downloaded"):
+        video_demo.download(f"{address}/nothing.mp4", tmp_path)
+
+
+def test_link_to_a_page_takes_720p(site, tmp_path):
+    folder, address = site
+    for height in (360, 720, 1080):
+        write_video(folder / f"{height}.mp4", size=(height * 16 // 9, height), frames=2)
+    (folder / "page.html").write_text("<title>Road</title><video>" + "".join(
+        f'<source src="{h}.mp4" type="video/mp4" label="{h}p">' for h in (360, 720, 1080)) + "</video>")
+    got = video_demo.download(f"{address}/page.html", tmp_path)
+    assert got.read_bytes() == (folder / "720.mp4").read_bytes()
 
 
 # --- The demo and its score -------------------------------------------------------------

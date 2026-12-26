@@ -133,8 +133,10 @@ def process(video, out_video, out_csv, model, readers, upscale=2):
 def download(url, folder):
     import yt_dlp
 
-    options = {"format": "bestvideo[height<=720]/best[height<=720]", "outtmpl": str(folder / "%(id)s.%(ext)s"),
-               "noplaylist": True, "quiet": True}
+    # Sorted, not filtered by height: for a link to a video file yt-dlp does not know the height.
+    # Two such links can end with the same file name, so an earlier download is never reused.
+    options = {"format": "bestvideo/best", "format_sort": ["height:720"], "outtmpl": str(folder / "%(id)s.%(ext)s"),
+               "overwrites": True, "continuedl": False, "noplaylist": True, "quiet": True}
     try:
         with yt_dlp.YoutubeDL(options) as ydl:
             return Path(ydl.prepare_filename(ydl.extract_info(url)))
