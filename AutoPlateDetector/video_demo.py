@@ -174,8 +174,10 @@ def main():
 
     gpu = torch.cuda.is_available()
     print(f"Running on {torch.cuda.get_device_name() if gpu else 'the CPU'}")
-    # The plate is already found, so EasyOCR's own text detector is not needed.
-    readers = [easyocr.Reader(languages, gpu=gpu, detector=False, verbose=False) for languages in (["ch_sim", "en"], ["en"])]
+    # The plate is already found, so EasyOCR's own text detector is not needed. On the CPU it would also
+    # shrink its models to 8 bits, and then they read worse than on a GPU.
+    readers = [easyocr.Reader(languages, gpu=gpu, detector=False, quantize=False, verbose=False)
+               for languages in (["ch_sim", "en"], ["en"])]
     out_video, out_csv = (a.out / f"{video.stem}_plates{ext}" for ext in (".mp4", ".csv"))
     start = time.time()
     tracks = process(video, out_video, out_csv, model, readers, a.upscale)
