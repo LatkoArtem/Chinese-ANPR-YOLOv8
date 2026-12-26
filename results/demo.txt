@@ -1,4 +1,4 @@
-Readings of the drawn videos, December 2026. The lines with the frame counter are left out.
+Readings of the drawn videos, December 2026. The lines with the frame counter and warnings are left out.
 No setting was chosen on many.mp4: the margin and the vote were picked on another video, seed 1.
 
 $ python make_demo.py
@@ -10,6 +10,27 @@ Done in 45 s
   plate 2: 浙ZP8JUJ, letters and digits the same in 31 of 49 readings
   plate 3: 吉ZKVGEX, letters and digits the same in 29 of 49 readings
   plate 4: 浙YWP649, letters and digits the same in 21 of 49 readings
+Video: output\demo_plates.mp4
+Every reading: output\demo_plates.csv
+$ python score.py demo_truth.csv output/demo_plates.csv
+plates found, frame by frame:            197 of 200 (98.5%)
+boxes where there is no plate:           0
+read right from a single frame:          28 of 197 (14.2%)
+right after a vote over 5 frames:        45 of 197 (22.8%)
+right after a vote over the whole track: 3 of 4 (75.0%)
+  the province:                          4 of 4 (100.0%)
+  the six letters and digits:            3 of 4 (75.0%)
+
+The same demo without the graphics card, in a fresh clone on the same laptop. The time depends on what else
+is running: two more runs took 289 s and 2067 s and printed the same four plates. During this one and the
+slowest one, other programs kept the processor busy.
+$ python video_demo.py demo.mp4
+Running on the CPU
+Done in 1522 s
+  plate 1: 闽YC5871, letters and digits the same in 25 of 50 readings
+  plate 2: 浙ZP8JUJ, letters and digits the same in 31 of 49 readings
+  plate 3: 吉ZKVGEX, letters and digits the same in 29 of 49 readings
+  plate 4: 浙YWP649, letters and digits the same in 22 of 49 readings
 Video: output\demo_plates.mp4
 Every reading: output\demo_plates.csv
 $ python score.py demo_truth.csv output/demo_plates.csv
@@ -62,6 +83,49 @@ right after a vote over 5 frames:        129 of 1275 (10.1%)
 right after a vote over the whole track: 7 of 26 (26.9%)
   the province:                          15 of 26 (57.7%)
   the six letters and digits:            14 of 26 (53.8%)
+
+The 25 views that are missing above, and what the detector finds on them without the tracker:
+$ python - <<'END'
+import cv2
+from score import overlap, rows
+from video_demo import CONF_THRESHOLD, HERE, IMGSZ, load_detector
+
+tracked = {}
+for frame, box, _ in rows("output/many_plates.csv"):
+    tracked.setdefault(frame, []).append(box)
+model, video, at = load_detector(HERE / "last.pt"), cv2.VideoCapture("many.mp4"), -1
+for frame, box, row in rows("many_truth.csv"):
+    while at < frame:
+        at, image = at + 1, video.read()[1]
+    if all(overlap(box, b) < 0.5 for b in tracked.get(frame, [])):
+        boxes = model.predict(image, conf=CONF_THRESHOLD, imgsz=IMGSZ, verbose=False)[0].boxes.xyxy.tolist()
+        print(frame, row["plate"], "found" if any(overlap(box, b) >= 0.5 for b in boxes) else "not found")
+END
+25 沪ZL318Z found
+50 桂YCBZ5W found
+75 桂WMRQBM found
+100 桂ZZ8M42 found
+125 宁YYZ4L1 found
+150 辽YT788Y found
+175 豫Y57QWL found
+200 湘YV8982 found
+225 湘ZZEXAN found
+250 藏WTQG9J found
+275 蒙W3CDZZ found
+300 皖WHEBCB found
+325 晋ZM9A0C found
+350 沪WYHUX7 found
+375 琼ZCS1K6 found
+400 陕YGB4J9 found
+425 湘ZWKXSS found
+450 藏WJDSCJ found
+475 豫ZQ8CRQ found
+500 津ZQZS3T found
+525 冀W02LH8 found
+550 渝WMQGPB found
+575 豫Y0PP33 found
+600 贵W29MG6 found
+625 渝ZZUZVB found
 
 The same video without enlarging the plates:
 $ python video_demo.py many.mp4 --upscale 1 --out x1
