@@ -1,8 +1,13 @@
-ultralytics
-easyocr
-opencv-python
-pandas
-matplotlib
-pyyaml
-tqdm
+torch==2.14.1
+torchvision==0.29.1
+ultralytics==8.4.260
+lap==0.5.14
+easyocr==1.7.2
+opencv-python==5.1.0.95
+opencv-python-headless==5.1.0.95
+numpy==2.5.5
+pillow==13.0.0
+tqdm==4.70.2
+pytest==9.2.0
+# Not pinned: YouTube changes often, and only a recent version can download from it.
 yt-dlp

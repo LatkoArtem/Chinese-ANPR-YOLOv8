@@ -1,201 +1,189 @@
-import cv2
-import numpy as np
-import os
+"""Finds licence plates in a video, follows each one from frame to frame and reads it.
+
+    python video_demo.py demo.mp4                     a video file
+    python video_demo.py https://www.youtube.com/...  a link, downloaded with yt-dlp
+
+Writes output/<name>_plates.mp4 with the plates drawn on it and output/<name>_plates.csv
+with every reading. The detector is last.pt, the text is read by EasyOCR.
+"""
+import argparse
+import csv
 import re
-import yt_dlp
-from collections import deque, Counter
-from ultralytics import YOLO
-import easyocr
-from PIL import Image, ImageDraw, ImageFont
-from tqdm import tqdm
+import sys
+import time
+from collections import Counter, defaultdict, deque
 from pathlib import Path
 
-# --- 1. Download video 720p ---
+import cv2
+import numpy as np
+from PIL import Image, ImageDraw, ImageFont
 
-print("🎬 Downloading test video from YouTube...")
-url = "https://www.youtube.com/watch?v=HO2kucIk8cY"
-output_folder = "output"
-os.makedirs(output_folder, exist_ok=True)
-output_name = "china_road.%(ext)s"
-
-ydl_opts = {
-    'format': 'bestvideo[height<=720]',
-    'outtmpl': os.path.join(output_folder, output_name),
-    'noplaylist': True,
-    'quiet': True,
-}
-
-try:
-    with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-        ydl.download([url])
-except Exception as e:
-    print(f"Error downloading video: {e}")
-    exit()
-
-# Determine the actual downloaded path (could be .webm or .mp4)
-video_path_local = os.path.join(output_folder, "china_road.webm")
-if not os.path.exists(video_path_local):
-     video_path_local = os.path.join(output_folder, "china_road.mp4")
-
-if not os.path.exists(video_path_local):
-    print(f"Error: Video was not downloaded. Check URL and yt-dlp.")
-    exit()
-
-print(f"✅ Video downloaded to: {video_path_local}")
-
-
-# --- 2. Video Processing (from Cell 17) ---
-
-# --- Paths ---
-VIDEO_PATH = video_path_local
-OUTPUT_PATH = os.path.join(output_folder, "china_plates_final.mp4")
-MODEL_PATH = "last.pt"
-
-# --- Parameters ---
+HERE = Path(__file__).resolve().parent
 CONF_THRESHOLD = 0.4
+IMGSZ = (736, 1184)
 MINI_W, MINI_H = 200, 50
 STABILIZE_FRAMES = 5  # number of frames for majority vote
+PLATE_LENGTH = 7      # province, letter, five letters or digits
+PROVINCE_PART = 0.17  # the province takes this part of the plate, counted from the left
+UNKNOWN = "?"         # shown instead of a province that was not read
 
-# --- Initialization ---
-print("Loading YOLO and EasyOCR models...")
-model = YOLO(MODEL_PATH)
-reader = easyocr.Reader(['ch_sim','en'], gpu=True)
+PROVINCES = "皖沪津渝冀晋蒙辽吉黑苏浙京闽赣鲁豫鄂湘粤桂琼川贵云藏陕甘青宁新"
+# There is no I and no O on Chinese plates: they look like 1 and 0.
+ALPHANUM = "ABCDEFGHJKLMNPQRSTUVWXYZ0123456789"
+FIELDS = ["frame", "track", "x1", "y1", "x2", "y2", "reading", "voted"]
 
-# --- Video ---
-cap = cv2.VideoCapture(VIDEO_PATH)
-if not cap.isOpened():
-    print(f"Error: Unable to open video file {VIDEO_PATH}")
-    exit()
 
-fps = int(cap.get(cv2.CAP_PROP_FPS))
-width = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
-height = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
-fourcc = cv2.VideoWriter_fourcc(*'mp4v')
-out = cv2.VideoWriter(OUTPUT_PATH, fourcc, fps, (width,height))
+def vote(readings):
+    """The most frequent character at every position. Only complete readings take part."""
+    full = [r for r in readings if len(r) == PLATE_LENGTH]
+    seen = [[c for c in column if c != UNKNOWN] for column in zip(*full)]
+    return "".join(Counter(column).most_common(1)[0][0] if column else UNKNOWN for column in seen)
 
-# --- Font (with error handling) ---
-try:
-    # Path for Linux (installed via apt-get)
-    font_path = "/usr/share/fonts/truetype/noto/NotoSansCJK-Regular.ttc"
-    font = ImageFont.truetype(font_path, 32)
-except IOError:
+
+def get_plate_crop(frame, box, pad=0, right=1):
+    """The plate with a margin around it, or only the left part of it."""
+    x1, y1, x2, y2 = box
+    x2 = x1 + round((x2 - x1) * right)
+    return frame[max(0, y1 - pad):y2 + pad, max(0, x1 - pad):x2 + pad]
+
+
+def read_line(reader, image, allowed, upscale):
+    if upscale != 1:
+        image = cv2.resize(image, None, fx=upscale, fy=upscale, interpolation=cv2.INTER_CUBIC)
+    image = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+    height, width = image.shape
+    found = reader.recognize(image, horizontal_list=[[0, width, 0, height]], free_list=[], allowlist=allowed)
+    return "".join(text for _, text, _ in found).replace(" ", "")
+
+
+def ocr_plate(readers, frame, box, upscale):
+    """The Chinese model reads the first character, the English one the letters and digits."""
+    chinese, english = readers
+    province = read_line(chinese, get_plate_crop(frame, box, right=PROVINCE_PART), PROVINCES, upscale)[:1]
+    # The English model turns the province into some letters first, so the end of the line is taken.
+    rest = read_line(english, get_plate_crop(frame, box), ALPHANUM, upscale)[1 - PLATE_LENGTH:]
+    return (province or UNKNOWN) + rest
+
+
+def draw_plate(frame, box, crop, text, font):
+    """Green box, and above it the enlarged plate with the text that was read."""
+    height, width = frame.shape[:2]
+    x1, y1, x2, y2 = box
+    cv2.rectangle(frame, (x1, y1), (x2, y2), (0, 255, 0), 2)
+    sign = Image.new("RGB", (MINI_W, MINI_H * 2), "white")
+    sign.paste(Image.fromarray(cv2.cvtColor(crop, cv2.COLOR_BGR2RGB)).resize((MINI_W, MINI_H)), (0, MINI_H))
+    draw = ImageDraw.Draw(sign)
+    draw.text(((MINI_W - draw.textlength(text, font=font)) / 2, 1), text, font=font, fill="black")
+    # Keep the sign inside the frame when the plate is close to an edge.
+    top = y1 - MINI_H * 2 - 5 if y1 >= MINI_H * 2 + 5 else y2 + 5
+    top, left = max(0, min(top, height - MINI_H * 2)), max(0, min(x1, width - MINI_W))
+    if height >= MINI_H * 2 and width >= MINI_W:
+        frame[top:top + MINI_H * 2, left:left + MINI_W] = cv2.cvtColor(np.array(sign), cv2.COLOR_RGB2BGR)
+
+
+def process(video, out_video, out_csv, model, readers, upscale=2):
+    """Runs detection, tracking, OCR and voting. Returns {track id: all its readings}."""
+    cap = cv2.VideoCapture(str(video))
+    if not cap.isOpened():
+        sys.exit(f"Cannot open {video} as a video")
+    size = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)), int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+    out = cv2.VideoWriter(str(out_video), cv2.VideoWriter_fourcc(*"mp4v"), cap.get(cv2.CAP_PROP_FPS) or 25, size)
+    if not out.isOpened():
+        sys.exit(f"Cannot write {out_video}")
+    font = ImageFont.truetype(str(HERE / "fonts/NotoSansSC-Bold-plates.otf"), 32)
+    last = defaultdict(lambda: deque(maxlen=STABILIZE_FRAMES))
+    everything = defaultdict(list)
+    total, n = int(cap.get(cv2.CAP_PROP_FRAME_COUNT)), 0
     try:
-        # Attempt to find font on Windows
-        font_path = "C:\\Windows\\Fonts\\simsun.ttc" # Or another CJK font
-        font = ImageFont.truetype(font_path, 32)
-    except IOError:
-        print(f"Error: CJK Font not found. Using default font.")
-        print("For correct display of hieroglyphs, install 'fonts-noto-cjk' (Linux) or provide access to a CJK font.")
-        font = ImageFont.load_default()
+        with open(out_csv, "w", newline="", encoding="utf-8") as f:
+            table = csv.writer(f)
+            table.writerow(FIELDS)
+            while True:
+                ok, frame = cap.read()
+                if not ok:
+                    break
+                boxes = model.track(frame, persist=True, tracker="bytetrack.yaml", verbose=False,
+                                    conf=CONF_THRESHOLD, imgsz=IMGSZ)[0].boxes
+                annotated = frame.copy()
+                # A plate seen for the first time gets its id one frame later.
+                ids = [] if boxes.id is None else boxes.id.int().tolist()
+                for track, box in zip(ids, boxes.xyxy.int().tolist()):
+                    if not get_plate_crop(frame, box, right=PROVINCE_PART).size:
+                        continue
+                    reading = ocr_plate(readers, frame, box, upscale)
+                    last[track].append(reading)
+                    everything[track].append(reading)
+                    voted = vote(last[track])
+                    table.writerow([n, track, *box, reading, voted])
+                    draw_plate(annotated, box, get_plate_crop(frame, box, 10), voted, font)
+                out.write(annotated)
+                n += 1
+                if n % 20 == 0:
+                    print(f"  frame {n} of {total}", flush=True)
+    finally:
+        cap.release()
+        out.release()
+    if not n:
+        sys.exit(f"No frames in {video}")
+    return everything
 
-# --- Helper functions (from Cell 17 and 5) ---
 
-# Added lists from Cell 7 for parse_ccpd_filename (not directly used in video_demo, but good for completeness if needed elsewhere)
-PROVINCE_MAP = [
-    "京","沪","津","渝","冀","晋","蒙","辽","吉","黑",
-    "苏","浙","皖","闽","赣","鲁","豫","鄂","湘","粤",
-    "桂","琼","川","贵","云","藏","陕","甘","青","宁",
-    "新"
-]
+def download(url, folder):
+    import yt_dlp
 
-LETTER_SERIAL_MAP = [
-    "A","B","C","D","E","F","G","H","J","K",
-    "L","M","N","P","Q","R","S","T","U","V",
-    "W","X","Y","Z",
-    "0","1","2","3","4","5","6","7","8","9"
-]
+    options = {"format": "bestvideo[height<=720]/best[height<=720]", "outtmpl": str(folder / "%(id)s.%(ext)s"),
+               "noplaylist": True, "quiet": True}
+    try:
+        with yt_dlp.YoutubeDL(options) as ydl:
+            return Path(ydl.prepare_filename(ydl.extract_info(url)))
+    except yt_dlp.utils.DownloadError as e:
+        sys.exit(f"The video was not downloaded: {e}")
 
-# The parse_ccpd_filename function (from Cell 5) is NOT needed for video_demo.py
-# as it's only processing video, not parsing CCPD filenames for training/annotation.
 
-def cleanup_plate_text(raw_text):
-    if not raw_text: return ""
-    text = raw_text.upper().replace(':','').replace(' ','').replace('I','1').replace('O','0')
-    chinese_chars = re.findall(r'[\u4e00-\u9fff]', text)
-    first_chinese = chinese_chars[0] if chinese_chars else ""
-    alphanum = "".join(re.findall(r'[A-Z0-9]', text))[:6]
-    return f"{first_chinese}{alphanum}"
+def load_detector(weights):
+    if not weights.is_file():
+        sys.exit(f"No weights at {weights}")
+    if weights.stat().st_size < 1000:
+        sys.exit(f"{weights.name} is only a Git LFS pointer. Install Git LFS and run: git lfs pull")
+    from ultralytics import YOLO
 
-def get_plate_crop(frame, box, pad=10):
-    x1, y1, x2, y2 = map(int, box)
-    return frame[max(0,y1-pad):min(height,y2+pad), max(0,x1-pad):min(width,x2+pad)]
+    return YOLO(weights)
 
-def ocr_plate(plate_crop):
-    h, w = plate_crop.shape[:2]
-    if h == 0 or w == 0:
-        return ""
-    # --- Upscaling via resize as ESRGAN surrogate ---
-    plate_up = cv2.resize(plate_crop, (w*2,h*2), interpolation=cv2.INTER_CUBIC)
-    res = reader.readtext(plate_up)
-    if res:
-        full_text = "".join([r[-2] for r in res])
-        return cleanup_plate_text(full_text)
-    return ""
 
-# --- Dictionary for stabilization ---
-plate_history = {}  # key=box_id, value=deque(maxlen=STABILIZE_FRAMES)
+def main():
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("video", help="path to a video file or a link")
+    p.add_argument("--weights", type=Path, default=HERE / "last.pt")
+    p.add_argument("--upscale", type=float, default=2, help="enlarge a plate this many times before OCR (default 2)")
+    p.add_argument("--out", type=Path, default=Path("output"), help="folder for the results (default output)")
+    a = p.parse_args()
+    if a.upscale <= 0:
+        p.error("--upscale must be above 0")
+    is_link = re.match(r"https?://", a.video)
+    if not is_link and not Path(a.video).is_file():
+        sys.exit(f"No such file: {a.video}")
+    model = load_detector(a.weights)
+    a.out.mkdir(parents=True, exist_ok=True)
+    video = download(a.video, a.out) if is_link else Path(a.video)
 
-frame_count = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
-process_count = min(3600, frame_count)
-print(f"🎬 Processing up to {process_count} frames (out of {frame_count} available)...")
+    import easyocr
+    import torch
 
-try:
-    for _ in tqdm(range(process_count), desc="Processing frames"):
-        ret, frame = cap.read()
-        if not ret:
-            print("Error reading frame or end of video.")
-            break
-        annotated = frame.copy()
+    gpu = torch.cuda.is_available()
+    print(f"Running on {torch.cuda.get_device_name() if gpu else 'the CPU'}")
+    # The plate is already found, so EasyOCR's own text detector is not needed.
+    readers = [easyocr.Reader(languages, gpu=gpu, detector=False, verbose=False) for languages in (["ch_sim", "en"], ["en"])]
+    out_video, out_csv = (a.out / f"{video.stem}_plates{ext}" for ext in (".mp4", ".csv"))
+    start = time.time()
+    tracks = process(video, out_video, out_csv, model, readers, a.upscale)
+    print(f"Done in {time.time() - start:.0f} s")
+    for track, readings in tracks.items():
+        best = vote(readings)
+        print(f"  plate {track}: {best or 'not read'}, {readings.count(best)} of {len(readings)} readings agree")
+    if not tracks:
+        print("  no plates found")
+    print(f"Video: {out_video}\nEvery reading: {out_csv}")
 
-        results = model(frame, verbose=False, conf=CONF_THRESHOLD, imgsz=(736,1184))
 
-        for box in results[0].boxes.xyxy.cpu().numpy():
-            x1, y1, x2, y2 = map(int, box)
-            cv2.rectangle(annotated,(x1,y1),(x2,y2),(0,255,0),2)
-
-            plate_crop = get_plate_crop(frame, box)
-            if plate_crop.size == 0: continue # Check if crop is empty
-
-            plate_text = ocr_plate(plate_crop)
-
-            # --- Frame-by-frame stabilization ---
-            box_id = f"{x1}_{y1}_{x2}_{y2}"
-            if box_id not in plate_history:
-                plate_history[box_id] = deque(maxlen=STABILIZE_FRAMES)
-
-            plate_history[box_id].append(plate_text)
-
-            if not plate_history[box_id]:
-                stabilized_text = ""
-            else:
-                stabilized_text = Counter(plate_history[box_id]).most_common(1)[0][0]
-
-            # --- Mini-sign overlay ---
-            mini_plate = cv2.resize(cv2.cvtColor(plate_crop, cv2.COLOR_BGR2RGB),(MINI_W,MINI_H), interpolation=cv2.INTER_NEAREST)
-            text_bg = np.full((MINI_H, MINI_W, 3), 255, dtype=np.uint8)
-            combined_mini = np.vstack([text_bg, mini_plate])
-            pil_img = Image.fromarray(combined_mini)
-            draw = ImageDraw.Draw(pil_img)
-
-            try:
-                tw = draw.textlength(stabilized_text, font=font)
-            except AttributeError: # Fallback for older PIL versions
-                tw, _ = draw.textsize(stabilized_text, font=font)
-
-            draw.text(((MINI_W-tw)/2,5), stabilized_text, font=font, fill=(0,0,0))
-
-            combined_mini = cv2.cvtColor(np.array(pil_img), cv2.COLOR_RGB2BGR)
-
-            top_y = max(0, y1 - combined_mini.shape[0]-5)
-            left_x = max(0, x1)
-            ph, pw = combined_mini.shape[:2]
-
-            if left_x+pw < width and top_y+ph < height:
-                annotated[top_y:top_y+ph, left_x:left_x+pw] = combined_mini
-
-        out.write(annotated)
-
-finally:
-    cap.release()
-    out.release()
-    print(f"✅ Done! Saved to: {OUTPUT_PATH}")
+if __name__ == "__main__":
+    main()
