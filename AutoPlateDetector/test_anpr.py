@@ -135,8 +135,10 @@ def detector():
             found = []
             for colour in list(BLUES)[::(-1) ** next(turn)]:
                 near = (np.abs(result.orig_img.astype(int) - colour).max(axis=2) < 40).astype(np.uint8)
-                spot = max(cv2.findContours(near, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)[0], key=cv2.contourArea)
-                x, y, w, h = cv2.boundingRect(spot)
+                spots = cv2.findContours(near, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)[0]
+                if not spots:
+                    continue  # this plate has left the video
+                x, y, w, h = cv2.boundingRect(max(spots, key=cv2.contourArea))
                 found.append([x, y, x + w, y + h, 0.9, 0])
             result.boxes = Boxes(torch.tensor(found, dtype=torch.float32).reshape(-1, 6), result.orig_shape)
 
@@ -164,11 +166,13 @@ class Model:
 
 
 def write_video(path, frames=24, size=(640, 360)):
-    """Two plates that move in every frame."""
+    """Two plates that move in every frame. The first one is gone halfway, so the other becomes the only box."""
     out = cv2.VideoWriter(str(path), cv2.VideoWriter_fourcc(*"mp4v"), 12.5, size)
     for n in range(frames):
         frame = np.full((size[1], size[0], 3), 90, np.uint8)
         for i, colour in enumerate(BLUES):
+            if i == 0 and n >= frames / 2:
+                continue
             x, y = 60 + 300 * i + 3 * n, 150 + 2 * n
             cv2.rectangle(frame, (x, y), (x + 90, y + 30), colour, -1)
         out.write(frame)
@@ -195,18 +199,25 @@ def run(tmp_path_factory):
 
 def test_a_moving_plate_keeps_its_number(run):
     _, tracks, rows, *_ = run
-    assert len(tracks) == 2
-    assert {len(readings) for readings in tracks.values()} == {24}
+    assert sorted(len(readings) for readings in tracks.values()) == [12, 24]
     for track in tracks:
         lefts = [int(r["x1"]) for r in rows if int(r["track"]) == track]
-        assert lefts[-1] - lefts[0] > 50, "the plate has moved, the number is the same"
+        assert lefts[-1] - lefts[0] > 25, "the plate has moved, the number is the same"
+
+
+def test_readings_of_two_plates_do_not_mix(run):
+    _, tracks, rows, *_ = run
+    # The stand-in for EasyOCR misreads only the province and the last character. The five between them name the plate.
+    seen = {track: {text[1:6] for text in readings} for track, readings in tracks.items()}
+    assert sorted(seen.values(), key=min) == [{"Y7K31"}, {"Z20F6"}]
+    assert all({r["voted"][1:6]} == seen[int(r["track"])] for r in rows)
 
 
 def test_voting_removes_single_misreadings(run):
     _, tracks, rows, *_ = run
     assert {vote(readings) for readings in tracks.values()} == set(BLUES.values())
     wrong = [r for r in rows if r["reading"] not in BLUES.values()]
-    assert len(wrong) == 16
+    assert len(wrong) == 12
     # From the third frame on five readings hold at most two mistakes, and they differ.
     assert all(r["voted"] in BLUES.values() for r in rows if int(r["frame"]) >= 2)
 

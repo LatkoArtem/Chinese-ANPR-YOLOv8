@@ -108,7 +108,7 @@ A link can lead to a page with one video, such as YouTube, or to the video file 
 python -m pytest
 ```
 
-The tests need no weights: the detector's network and EasyOCR are replaced with stand-ins. The rest is real. They run the notebook's own label code on an invented file name, follow two moving plates through a video with ByteTrack, download a video from a local web server, and check the vote, what is drawn on the video and the score. GitHub Actions runs them on every pull request.
+The tests need no weights: the detector's network and EasyOCR are replaced with stand-ins. The rest is real. They run the notebook's own label code on an invented file name, follow two moving plates through a video with ByteTrack, one of which leaves halfway, download a video from a local web server, and check the vote, what is drawn on the video and the score. GitHub Actions runs them on every pull request.
 
 With the real models, the drawn videos above were measured. A street video from YouTube, the one in the notebook, was checked by eye only. Its plates belong to real people, so nothing from it is shown here. A blue plate seen straight on was read right, tilted and green ones mostly were not, and words on a shop sign were taken for a plate. Training from zero was not repeated.
 
