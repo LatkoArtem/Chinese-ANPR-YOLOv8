@@ -5,11 +5,11 @@ $ python make_demo.py
 demo.mp4: 闽YCS871, 浙ZP8JUJ, 吉ZKVGEX, 浙YWP649
 $ python video_demo.py demo.mp4
 Running on NVIDIA GeForce RTX 3050 Laptop GPU
-Done in 48 s
-  plate 1: 闽YC5871, 19 of 50 readings agree
-  plate 2: 浙ZP8JUJ, 6 of 49 readings agree
-  plate 3: 吉ZKVGEX, 18 of 49 readings agree
-  plate 4: 浙YWP649, 3 of 49 readings agree
+Done in 45 s
+  plate 1: 闽YC5871, letters and digits the same in 25 of 50 readings
+  plate 2: 浙ZP8JUJ, letters and digits the same in 31 of 49 readings
+  plate 3: 吉ZKVGEX, letters and digits the same in 29 of 49 readings
+  plate 4: 浙YWP649, letters and digits the same in 21 of 49 readings
 Video: output\demo_plates.mp4
 Every reading: output\demo_plates.csv
 $ python score.py demo_truth.csv output/demo_plates.csv
@@ -25,33 +25,33 @@ $ python make_demo.py --cars 26 --seed 2 --out many.mp4
 many.mp4: 沪WFZLVS, 沪ZL318Z, 桂YCBZ5W, 桂WMRQBM, 桂ZZ8M42, 宁YYZ4L1, 辽YT788Y, 豫Y57QWL, 湘YV8982, 湘ZZEXAN, 藏WTQG9J, 蒙W3CDZZ, 皖WHEBCB, 晋ZM9A0C, 沪WYHUX7, 琼ZCS1K6, 陕YGB4J9, 湘ZWKXSS, 藏WJDSCJ, 豫ZQ8CRQ, 津ZQZS3T, 冀W02LH8, 渝WMQGPB, 豫Y0PP33, 贵W29MG6, 渝ZZUZVB
 $ python video_demo.py many.mp4
 Running on NVIDIA GeForce RTX 3050 Laptop GPU
-Done in 276 s
-  plate 1: 赣WFZLVS, 2 of 50 readings agree
-  plate 2: 沪2L3182, 0 of 49 readings agree
-  plate 3: 川YCBZSW, 6 of 49 readings agree
-  plate 4: 鄂WMRQBM, 14 of 49 readings agree
-  plate 5: 鄂28M427, 1 of 49 readings agree
-  plate 6: 宁YYZ4LJ, 4 of 49 readings agree
-  plate 7: 辽T78817, 8 of 49 readings agree
-  plate 8: 豫57Q1L7, 15 of 49 readings agree
-  plate 9: 川YV8982, 5 of 49 readings agree
-  plate 10: 宁ZZEXAN, 16 of 49 readings agree
-  plate 11: 藏WTQG9J, 4 of 49 readings agree
-  plate 12: 蒙E3C0ZZ, 1 of 49 readings agree
-  plate 13: 皖HEBCBL, 6 of 49 readings agree
-  plate 14: 晋ZM9A0C, 7 of 49 readings agree
-  plate 15: 宁YHUX77, 3 of 49 readings agree
-  plate 16: 闽ZCS1KG, 7 of 49 readings agree
-  plate 17: 陕YGB4J9, 10 of 49 readings agree
-  plate 18: 宁ZWKXSS, 3 of 49 readings agree
-  plate 19: 闽WJDSCJ, 2 of 49 readings agree
-  plate 20: 豫ZQ8CRQ, 22 of 49 readings agree
-  plate 21: 津Q25317, 11 of 49 readings agree
-  plate 22: 冀W02LH8, 7 of 49 readings agree
-  plate 23: 渝WMQGPB, 3 of 49 readings agree
-  plate 24: 豫Y0PP33, 13 of 49 readings agree
-  plate 25: 贵291667, 10 of 49 readings agree
-  plate 26: 藏ZZUZVB, 4 of 49 readings agree
+Done in 231 s
+  plate 1: 赣WFZLVS, letters and digits the same in 15 of 50 readings
+  plate 2: 沪2L3182, letters and digits the same in 10 of 49 readings
+  plate 3: 川YCBZSW, letters and digits the same in 23 of 49 readings
+  plate 4: 鄂WMRQBM, letters and digits the same in 32 of 49 readings
+  plate 5: 鄂28M427, letters and digits the same in 7 of 49 readings
+  plate 6: 宁YYZ4LJ, letters and digits the same in 11 of 49 readings
+  plate 7: 辽T78817, letters and digits the same in 13 of 49 readings
+  plate 8: 豫57Q1L7, letters and digits the same in 17 of 49 readings
+  plate 9: 川YV8982, letters and digits the same in 21 of 49 readings
+  plate 10: 宁ZZEXAN, letters and digits the same in 43 of 49 readings
+  plate 11: 藏WTQG9J, letters and digits the same in 15 of 49 readings
+  plate 12: 蒙E3C0ZZ, letters and digits the same in 5 of 49 readings
+  plate 13: 皖HEBCBL, letters and digits the same in 15 of 49 readings
+  plate 14: 晋ZM9A0C, letters and digits the same in 10 of 49 readings
+  plate 15: 宁YHUX77, letters and digits the same in 14 of 49 readings
+  plate 16: 闽ZCS1KG, letters and digits the same in 32 of 49 readings
+  plate 17: 陕YGB4J9, letters and digits the same in 13 of 49 readings
+  plate 18: 宁ZWKXSS, letters and digits the same in 20 of 49 readings
+  plate 19: 闽WJDSCJ, letters and digits the same in 13 of 49 readings
+  plate 20: 豫ZQ8CRQ, letters and digits the same in 39 of 49 readings
+  plate 21: 津Q25317, letters and digits the same in 14 of 49 readings
+  plate 22: 冀W02LH8, letters and digits the same in 18 of 49 readings
+  plate 23: 渝WMQGPB, letters and digits the same in 14 of 49 readings
+  plate 24: 豫Y0PP33, letters and digits the same in 27 of 49 readings
+  plate 25: 贵291667, letters and digits the same in 11 of 49 readings
+  plate 26: 藏ZZUZVB, letters and digits the same in 13 of 49 readings
 Video: output\many_plates.mp4
 Every reading: output\many_plates.csv
 $ python score.py many_truth.csv output/many_plates.csv
@@ -66,33 +66,33 @@ right after a vote over the whole track: 7 of 26 (26.9%)
 The same video without enlarging the plates:
 $ python video_demo.py many.mp4 --upscale 1 --out x1
 Running on NVIDIA GeForce RTX 3050 Laptop GPU
-Done in 266 s
-  plate 1: 宁WFZLVS, 1 of 50 readings agree
-  plate 2: 川2L3182, 0 of 49 readings agree
-  plate 3: 川YCBZSW, 9 of 49 readings agree
-  plate 4: 鄂WMRQBM, 16 of 49 readings agree
-  plate 5: 鄂28M427, 3 of 49 readings agree
-  plate 6: 宁YYZ4LJ, 3 of 49 readings agree
-  plate 7: 辽YT7881, 5 of 49 readings agree
-  plate 8: 豫57Q1L7, 13 of 49 readings agree
-  plate 9: 川YV8982, 5 of 49 readings agree
-  plate 10: 宁ZZEXAN, 13 of 49 readings agree
-  plate 11: 川WTQG9J, 3 of 49 readings agree
-  plate 12: 蒙E3C0ZZ, 2 of 49 readings agree
-  plate 13: 皖WHEBCB, 4 of 49 readings agree
-  plate 14: 晋ZM9A0C, 9 of 49 readings agree
-  plate 15: 宁YHUX77, 3 of 49 readings agree
-  plate 16: 闽ZCS1KG, 7 of 49 readings agree
-  plate 17: 陕YGB4J9, 15 of 49 readings agree
-  plate 18: 川ZWKXSS, 6 of 49 readings agree
-  plate 19: 闽WJDSCJ, 3 of 49 readings agree
-  plate 20: 豫ZQ8CRQ, 17 of 49 readings agree
-  plate 21: 津Q25317, 11 of 49 readings agree
-  plate 22: 冀W02LH8, 6 of 49 readings agree
-  plate 23: 渝MQGPBJ, 8 of 49 readings agree
-  plate 24: 豫Y0PP33, 15 of 49 readings agree
-  plate 25: 贵291667, 11 of 49 readings agree
-  plate 26: 藏ZZUZVB, 6 of 49 readings agree
+Done in 187 s
+  plate 1: 宁WFZLVS, letters and digits the same in 11 of 50 readings
+  plate 2: 川2L3182, letters and digits the same in 12 of 49 readings
+  plate 3: 川YCBZSW, letters and digits the same in 20 of 49 readings
+  plate 4: 鄂WMRQBM, letters and digits the same in 30 of 49 readings
+  plate 5: 鄂28M427, letters and digits the same in 9 of 49 readings
+  plate 6: 宁YYZ4LJ, letters and digits the same in 8 of 49 readings
+  plate 7: 辽YT7881, letters and digits the same in 10 of 49 readings
+  plate 8: 豫57Q1L7, letters and digits the same in 19 of 49 readings
+  plate 9: 川YV8982, letters and digits the same in 23 of 49 readings
+  plate 10: 宁ZZEXAN, letters and digits the same in 43 of 49 readings
+  plate 11: 川WTQG9J, letters and digits the same in 14 of 49 readings
+  plate 12: 蒙E3C0ZZ, letters and digits the same in 4 of 49 readings
+  plate 13: 皖WHEBCB, letters and digits the same in 15 of 49 readings
+  plate 14: 晋ZM9A0C, letters and digits the same in 10 of 49 readings
+  plate 15: 宁YHUX77, letters and digits the same in 17 of 49 readings
+  plate 16: 闽ZCS1KG, letters and digits the same in 29 of 49 readings
+  plate 17: 陕YGB4J9, letters and digits the same in 17 of 49 readings
+  plate 18: 川ZWKXSS, letters and digits the same in 21 of 49 readings
+  plate 19: 闽WJDSCJ, letters and digits the same in 10 of 49 readings
+  plate 20: 豫ZQ8CRQ, letters and digits the same in 36 of 49 readings
+  plate 21: 津Q25317, letters and digits the same in 15 of 49 readings
+  plate 22: 冀W02LH8, letters and digits the same in 16 of 49 readings
+  plate 23: 渝MQGPBJ, letters and digits the same in 15 of 49 readings
+  plate 24: 豫Y0PP33, letters and digits the same in 28 of 49 readings
+  plate 25: 贵291667, letters and digits the same in 13 of 49 readings
+  plate 26: 藏ZZUZVB, letters and digits the same in 16 of 49 readings
 Video: x1\many_plates.mp4
 Every reading: x1\many_plates.csv
 $ python score.py many_truth.csv x1/many_plates.csv

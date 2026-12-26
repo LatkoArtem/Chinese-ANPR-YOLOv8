@@ -5,7 +5,7 @@
 </picture>
 </p>
 
-Finds Chinese licence plates in a video, follows each one from frame to frame and reads it. The detector is YOLOv8 trained on 100,000 photos from [CCPD](https://github.com/detectRecog/CCPD), a public dataset of parked cars in China. EasyOCR reads the text.
+Finds Chinese licence plates in a video, follows each one from frame to frame and reads it. The detector is YOLOv8 trained on 100,000 photos from [CCPD](https://github.com/detectRecog/CCPD), a public dataset of parked cars in China. EasyOCR reads the text. The project shows the whole way of such a system, which is called ANPR, automatic number plate recognition: from raw photos to text on a video.
 
 | **0.869** | **0.993** | **7 of 26** |
 |---|---|---|
@@ -15,7 +15,7 @@ mAP runs from 0 to 1, higher is better. mAP50 accepts a box that overlaps the tr
 
 <img src="assets/screens/plates.webp" alt="Two drawn cars on a road. Each plate has a green box, and above it a white strip with the text that was read: 吉ZKVGEX for the yellow car and 浙ZP8JUJ for the red one, the same as on the plates" width="100%">
 
-A frame of the result. The cars and the plates are drawn by [make_demo.py](AutoPlateDetector/make_demo.py), so nobody's car is shown. The box is where the detector found the plate, the white strip is what was read.
+A frame of the result. The cars and the plates are drawn by [make_demo.py](AutoPlateDetector/make_demo.py), so nobody's car is shown. The box is where the detector found the plate, the white strip is what was read. Both readings on this frame are right, which is not the rule, as the numbers below show.
 
 <img src="assets/divider.webp" alt="" width="100%">
 
@@ -33,7 +33,7 @@ flowchart LR
 
 1. **Detector.** Finds every plate on the frame.
 2. **Tracker.** Gives each plate a number and keeps it while the plate moves, so that readings of one car stay together.
-3. **Reader.** Enlarges the plate twice and reads it with two EasyOCR models. The Chinese one gets only the left 17% of the plate, where the province is. The English one reads the six letters and digits. Both may answer only with characters that exist on plates: 31 provinces, 10 digits and 24 letters, without I and O.
+3. **Reader.** Enlarges the plate to twice its size and reads it with two EasyOCR models. The Chinese one gets only the left 17% of the plate, where the province is. The English one reads the six letters and digits. Both may answer only with characters that exist on plates: 31 provinces, 10 digits and 24 letters, without I and O.
 4. **Vote.** One frame is often misread, so the video shows the most frequent of the last five readings. When the video ends, the script prints the most frequent reading of each plate.
 
 ## The detector works well, the reading does not yet
@@ -61,7 +61,7 @@ All of this is in [results/demo.txt](results/demo.txt), with the commands. Drawn
 | mAP50 | 0.995 | 0.993 |
 | mAP50-95 | 0.948 | 0.869 |
 
-The validation photos come from the same part of CCPD as the training ones. The test photos are [other parts of it](https://github.com/detectRecog/CCPD): blurred, tilted, rotated, too dark or bright, far away or close. The detector still finds nearly every plate there, with precision 0.995 and recall 0.997, but its boxes are less tight.
+The validation photos come from the same part of CCPD as the training ones. The test photos are [other parts of it](https://github.com/detectRecog/CCPD): blurred, tilted, rotated, too dark or bright, far away or close. The detector still finds nearly every plate there, with precision 0.995 and recall 0.997, but its boxes are less tight. The test list names 141,982 photos, and 100,579 of them were measured. The notebook does not show why the others are missing.
 
 Training stopped after 11 of the 50 planned epochs, 14.6 hours. By then the validation mAP50-95 grew by about 0.0002 per epoch. `last.pt` in this repository is the model after epoch 11, the one that both columns describe.
 
@@ -83,7 +83,7 @@ python score.py demo_truth.csv output/demo_plates.csv
 
 `make_demo.py` draws a six-second video with four cars. `video_demo.py` writes `output/demo_plates.mp4` with the plates marked and `output/demo_plates.csv` with every reading. `score.py` compares them with the plates that were drawn. The first run also downloads two EasyOCR models, 37 MB.
 
-The demo took 48 seconds on a laptop with an RTX 3050 and 11 minutes on its CPU, which was busy with other work. The readings were the same. On Windows `pip` installs PyTorch for the CPU only. For an NVIDIA card run this before the line with `requirements.txt`:
+The demo took 45 seconds on a laptop with an RTX 3050 and from 5 to 11 minutes on its CPU, depending on what else was running. Both gave the same final readings. On Windows `pip` installs PyTorch for the CPU only. For an NVIDIA card run this before the line with `requirements.txt`:
 
 ```bash
 pip install torch==2.14.1 torchvision==0.29.1 --index-url https://download.pytorch.org/whl/cu126
@@ -113,17 +113,18 @@ The tests need no weights: the detector's network and EasyOCR are replaced with 
 What was checked and how:
 
 - With the real models: the demo and the longer drawn video above, on a GPU, and the commands of this page from a fresh clone on the CPU.
+- By eye only: the street video from the notebook, downloaded by its link. Its plates belong to real people, so nothing from it is shown here. A blue plate seen straight on was read right, tilted and green ones mostly were not, and words on a shop sign were taken for a plate.
 - With stand-ins: the tests.
 - Not checked: how many real plates are read right, and training from zero.
 
 ## What it does not do yet
 
-- Reads most plates with at least one mistake. The next step is a small reader trained on the characters of CCPD plates instead of EasyOCR.
+- Reads most plates with at least one mistake. A province that was not read is shown as `?`. The next step is a small reader trained on the characters of CCPD plates instead of EasyOCR.
 - Reads tilted plates as they are. CCPD gives the four corners of each plate, so they could be straightened first.
-- Knows only plates with seven characters. Green plates of electric cars have eight.
+- Knows only plates with seven characters. Green plates of electric cars have eight, and one gets lost.
 - Is slow: the plates are read one by one, so a video takes several times longer than it lasts.
 - Keeps the number of a plate only while the detector sees it. After a long gap the same car gets a new number.
 
 ## License
 
-My code is under [MIT](LICENSE). It runs on [Ultralytics YOLOv8](https://github.com/ultralytics/ultralytics), which is under AGPL-3.0, and the weights in `last.pt` carry the same licence, so a product built on them has to follow it. The font is a part of Noto Sans SC under the [SIL Open Font License](AutoPlateDetector/fonts/OFL.txt).
+My code is under [MIT](LICENSE). It runs on [Ultralytics YOLOv8](https://github.com/ultralytics/ultralytics), which is under AGPL-3.0, and the weights in `last.pt` carry the same licence, so a product built on them has to follow it or buy another licence from Ultralytics. The font is a part of Noto Sans SC under the [SIL Open Font License](AutoPlateDetector/fonts/OFL.txt).
