@@ -1,0 +1,169 @@
+Readings of the drawn videos, December 2026. The lines with the frame counter and warnings are left out.
+No setting was chosen on many.mp4: the margin and the vote were picked on another video, seed 1.
+
+$ python make_demo.py
+demo.mp4: 闽YCS871, 浙ZP8JUJ, 吉ZKVGEX, 浙YWP649
+$ python video_demo.py demo.mp4
+Running on NVIDIA GeForce RTX 3050 Laptop GPU
+Done in 45 s
+  plate 1: 闽YC5871, letters and digits the same in 25 of 50 readings
+  plate 2: 浙ZP8JUJ, letters and digits the same in 31 of 49 readings
+  plate 3: 吉ZKVGEX, letters and digits the same in 29 of 49 readings
+  plate 4: 浙YWP649, letters and digits the same in 21 of 49 readings
+Video: output\demo_plates.mp4
+Every reading: output\demo_plates.csv
+$ python score.py demo_truth.csv output/demo_plates.csv
+plates found, frame by frame:            197 of 200 (98.5%)
+boxes where there is no plate:           0
+read right from a single frame:          28 of 197 (14.2%)
+right after a vote over 5 frames:        45 of 197 (22.8%)
+right after a vote over the whole track: 3 of 4 (75.0%)
+  the province:                          4 of 4 (100.0%)
+  the six letters and digits:            3 of 4 (75.0%)
+
+The same demo without the graphics card, in a fresh clone on the same laptop. The time depends on what else
+is running: two more runs took 289 s and 2067 s and printed the same four plates. During this one and the
+slowest one, other programs kept the processor busy.
+$ python video_demo.py demo.mp4
+Running on the CPU
+Done in 1522 s
+  plate 1: 闽YC5871, letters and digits the same in 25 of 50 readings
+  plate 2: 浙ZP8JUJ, letters and digits the same in 31 of 49 readings
+  plate 3: 吉ZKVGEX, letters and digits the same in 29 of 49 readings
+  plate 4: 浙YWP649, letters and digits the same in 22 of 49 readings
+Video: output\demo_plates.mp4
+Every reading: output\demo_plates.csv
+$ python score.py demo_truth.csv output/demo_plates.csv
+plates found, frame by frame:            197 of 200 (98.5%)
+boxes where there is no plate:           0
+read right from a single frame:          28 of 197 (14.2%)
+right after a vote over 5 frames:        45 of 197 (22.8%)
+right after a vote over the whole track: 3 of 4 (75.0%)
+  the province:                          4 of 4 (100.0%)
+  the six letters and digits:            3 of 4 (75.0%)
+
+$ python make_demo.py --cars 26 --seed 2 --out many.mp4
+many.mp4: 沪WFZLVS, 沪ZL318Z, 桂YCBZ5W, 桂WMRQBM, 桂ZZ8M42, 宁YYZ4L1, 辽YT788Y, 豫Y57QWL, 湘YV8982, 湘ZZEXAN, 藏WTQG9J, 蒙W3CDZZ, 皖WHEBCB, 晋ZM9A0C, 沪WYHUX7, 琼ZCS1K6, 陕YGB4J9, 湘ZWKXSS, 藏WJDSCJ, 豫ZQ8CRQ, 津ZQZS3T, 冀W02LH8, 渝WMQGPB, 豫Y0PP33, 贵W29MG6, 渝ZZUZVB
+$ python video_demo.py many.mp4
+Running on NVIDIA GeForce RTX 3050 Laptop GPU
+Done in 231 s
+  plate 1: 赣WFZLVS, letters and digits the same in 15 of 50 readings
+  plate 2: 沪2L3182, letters and digits the same in 10 of 49 readings
+  plate 3: 川YCBZSW, letters and digits the same in 23 of 49 readings
+  plate 4: 鄂WMRQBM, letters and digits the same in 32 of 49 readings
+  plate 5: 鄂28M427, letters and digits the same in 7 of 49 readings
+  plate 6: 宁YYZ4LJ, letters and digits the same in 11 of 49 readings
+  plate 7: 辽T78817, letters and digits the same in 13 of 49 readings
+  plate 8: 豫57Q1L7, letters and digits the same in 17 of 49 readings
+  plate 9: 川YV8982, letters and digits the same in 21 of 49 readings
+  plate 10: 宁ZZEXAN, letters and digits the same in 43 of 49 readings
+  plate 11: 藏WTQG9J, letters and digits the same in 15 of 49 readings
+  plate 12: 蒙E3C0ZZ, letters and digits the same in 5 of 49 readings
+  plate 13: 皖HEBCBL, letters and digits the same in 15 of 49 readings
+  plate 14: 晋ZM9A0C, letters and digits the same in 10 of 49 readings
+  plate 15: 宁YHUX77, letters and digits the same in 14 of 49 readings
+  plate 16: 闽ZCS1KG, letters and digits the same in 32 of 49 readings
+  plate 17: 陕YGB4J9, letters and digits the same in 13 of 49 readings
+  plate 18: 宁ZWKXSS, letters and digits the same in 20 of 49 readings
+  plate 19: 闽WJDSCJ, letters and digits the same in 13 of 49 readings
+  plate 20: 豫ZQ8CRQ, letters and digits the same in 39 of 49 readings
+  plate 21: 津Q25317, letters and digits the same in 14 of 49 readings
+  plate 22: 冀W02LH8, letters and digits the same in 18 of 49 readings
+  plate 23: 渝WMQGPB, letters and digits the same in 14 of 49 readings
+  plate 24: 豫Y0PP33, letters and digits the same in 27 of 49 readings
+  plate 25: 贵291667, letters and digits the same in 11 of 49 readings
+  plate 26: 藏ZZUZVB, letters and digits the same in 13 of 49 readings
+Video: output\many_plates.mp4
+Every reading: output\many_plates.csv
+$ python score.py many_truth.csv output/many_plates.csv
+plates found, frame by frame:            1275 of 1300 (98.1%)
+boxes where there is no plate:           0
+read right from a single frame:          88 of 1275 (6.9%)
+right after a vote over 5 frames:        129 of 1275 (10.1%)
+right after a vote over the whole track: 7 of 26 (26.9%)
+  the province:                          15 of 26 (57.7%)
+  the six letters and digits:            14 of 26 (53.8%)
+
+The 25 views that are missing above, and what the detector finds on them without the tracker:
+$ python - <<'END'
+import cv2
+from score import overlap, rows
+from video_demo import CONF_THRESHOLD, HERE, IMGSZ, load_detector
+
+tracked = {}
+for frame, box, _ in rows("output/many_plates.csv"):
+    tracked.setdefault(frame, []).append(box)
+model, video, at = load_detector(HERE / "last.pt"), cv2.VideoCapture("many.mp4"), -1
+for frame, box, row in rows("many_truth.csv"):
+    while at < frame:
+        at, image = at + 1, video.read()[1]
+    if all(overlap(box, b) < 0.5 for b in tracked.get(frame, [])):
+        boxes = model.predict(image, conf=CONF_THRESHOLD, imgsz=IMGSZ, verbose=False)[0].boxes.xyxy.tolist()
+        print(frame, row["plate"], "found" if any(overlap(box, b) >= 0.5 for b in boxes) else "not found")
+END
+25 沪ZL318Z found
+50 桂YCBZ5W found
+75 桂WMRQBM found
+100 桂ZZ8M42 found
+125 宁YYZ4L1 found
+150 辽YT788Y found
+175 豫Y57QWL found
+200 湘YV8982 found
+225 湘ZZEXAN found
+250 藏WTQG9J found
+275 蒙W3CDZZ found
+300 皖WHEBCB found
+325 晋ZM9A0C found
+350 沪WYHUX7 found
+375 琼ZCS1K6 found
+400 陕YGB4J9 found
+425 湘ZWKXSS found
+450 藏WJDSCJ found
+475 豫ZQ8CRQ found
+500 津ZQZS3T found
+525 冀W02LH8 found
+550 渝WMQGPB found
+575 豫Y0PP33 found
+600 贵W29MG6 found
+625 渝ZZUZVB found
+
+The same video without enlarging the plates:
+$ python video_demo.py many.mp4 --upscale 1 --out x1
+Running on NVIDIA GeForce RTX 3050 Laptop GPU
+Done in 187 s
+  plate 1: 宁WFZLVS, letters and digits the same in 11 of 50 readings
+  plate 2: 川2L3182, letters and digits the same in 12 of 49 readings
+  plate 3: 川YCBZSW, letters and digits the same in 20 of 49 readings
+  plate 4: 鄂WMRQBM, letters and digits the same in 30 of 49 readings
+  plate 5: 鄂28M427, letters and digits the same in 9 of 49 readings
+  plate 6: 宁YYZ4LJ, letters and digits the same in 8 of 49 readings
+  plate 7: 辽YT7881, letters and digits the same in 10 of 49 readings
+  plate 8: 豫57Q1L7, letters and digits the same in 19 of 49 readings
+  plate 9: 川YV8982, letters and digits the same in 23 of 49 readings
+  plate 10: 宁ZZEXAN, letters and digits the same in 43 of 49 readings
+  plate 11: 川WTQG9J, letters and digits the same in 14 of 49 readings
+  plate 12: 蒙E3C0ZZ, letters and digits the same in 4 of 49 readings
+  plate 13: 皖WHEBCB, letters and digits the same in 15 of 49 readings
+  plate 14: 晋ZM9A0C, letters and digits the same in 10 of 49 readings
+  plate 15: 宁YHUX77, letters and digits the same in 17 of 49 readings
+  plate 16: 闽ZCS1KG, letters and digits the same in 29 of 49 readings
+  plate 17: 陕YGB4J9, letters and digits the same in 17 of 49 readings
+  plate 18: 川ZWKXSS, letters and digits the same in 21 of 49 readings
+  plate 19: 闽WJDSCJ, letters and digits the same in 10 of 49 readings
+  plate 20: 豫ZQ8CRQ, letters and digits the same in 36 of 49 readings
+  plate 21: 津Q25317, letters and digits the same in 15 of 49 readings
+  plate 22: 冀W02LH8, letters and digits the same in 16 of 49 readings
+  plate 23: 渝MQGPBJ, letters and digits the same in 15 of 49 readings
+  plate 24: 豫Y0PP33, letters and digits the same in 28 of 49 readings
+  plate 25: 贵291667, letters and digits the same in 13 of 49 readings
+  plate 26: 藏ZZUZVB, letters and digits the same in 16 of 49 readings
+Video: x1\many_plates.mp4
+Every reading: x1\many_plates.csv
+$ python score.py many_truth.csv x1/many_plates.csv
+plates found, frame by frame:            1275 of 1300 (98.1%)
+boxes where there is no plate:           0
+read right from a single frame:          88 of 1275 (6.9%)
+right after a vote over 5 frames:        131 of 1275 (10.3%)
+right after a vote over the whole track: 6 of 26 (23.1%)
+  the province:                          13 of 26 (50.0%)
+  the six letters and digits:            14 of 26 (53.8%)
