@@ -165,6 +165,12 @@ def glyphs(folder):
     return found
 
 
+def paste(picture, layer, cover):
+    """`layer` over `picture` where `cover`, 0..255, says so."""
+    cover = cv2.multiply(cover, 1 / 255, dtype=cv2.CV_32F)
+    return cv2.blendLinear(layer, picture, cover, 1 - cover)
+
+
 class Pictures:
     """Makes training pictures: real plates, real plates with characters of other real plates, and drawn ones."""
 
@@ -220,13 +226,13 @@ class Pictures:
         here, there = (cv2.warpPerspective(p, cv2.getPerspectiveTransform(q, small), (20, 36)).reshape(-1, 3).astype(np.float32)
                        for p, q in ((self.photo(i), mine), (other, theirs)))
         gain = np.clip((here.std(0) + 3) / (there.std(0) + 3), 0.2, 4)
-        other = np.clip((other - there.mean(0)) * gain + here.mean(0), 0, 255).astype(np.uint8)
+        levels = np.arange(256, dtype=np.float32)[:, None]
+        other = cv2.LUT(other, np.clip((levels - there.mean(0)) * gain + here.mean(0), 0, 255).astype(np.uint8)[:, None])
         goal = cv2.perspectiveTransform(mine[None], move)[0]
         layer = cv2.warpPerspective(other, cv2.getPerspectiveTransform(theirs, np.float32(goal)), (WIDTH, HEIGHT), flags=cv2.INTER_LINEAR)
         mask = np.zeros((HEIGHT, WIDTH), np.uint8)
         cv2.fillConvexPoly(mask, np.int32(goal * 16), 255, cv2.LINE_AA, 4)
-        mask = cv2.blur(mask, (3, 3))[..., None].astype(np.uint16)
-        return ((picture * (255 - mask) + layer * mask) // 255).astype(np.uint8), int(char)
+        return paste(picture, layer, cv2.blur(mask, (3, 3))), int(char)
 
     def draw(self, picture, seen, i, rng):
         """Draws a plate over the real one, in the light of the photo."""
@@ -246,25 +252,27 @@ class Pictures:
             cv2.circle(mask, (134, 70), 5, 255, -1)
         if rng.random() < 0.7:
             cv2.rectangle(mask, (5, 5), (width - 6, 134), 255, 2)
+        width //= 2
+        mask = cv2.resize(mask, (width, 70), interpolation=cv2.INTER_AREA)
         flat = cv2.warpPerspective(picture, cv2.getPerspectiveTransform(np.float32(seen * (WIDTH, HEIGHT)), UNIT * np.float32([44, 14])), (44, 14))
         flat = flat.astype(np.float32)
         light = float(np.percentile(flat.max(-1), 95)) + 5
         if green:
-            fade = np.linspace(rng.uniform(0.7, 1), rng.uniform(0.3, 0.6), 140, dtype=np.float32)[:, None, None]
+            fade = np.linspace(rng.uniform(0.7, 1), rng.uniform(0.3, 0.6), 70, dtype=np.float32)[:, None, None]
             back = light * (fade * np.float32([0.9, 1, 0.95]) + (1 - fade) * np.float32([0.25, 0.8, 0.45]))
-            back, ink = np.broadcast_to(back, (140, width, 3)), np.float32([1, 1, 1]) * light * rng.uniform(0.02, 0.3)
+            back, ink = np.broadcast_to(back, (70, width, 3)), np.float32([1, 1, 1]) * light * rng.uniform(0.02, 0.3)
         else:
             base = np.float32([rng.uniform(0, 0.3), rng.uniform(0.15, 0.5), rng.uniform(0.5, 0.95)])
-            back, ink = np.broadcast_to(base * light, (140, width, 3)), np.float32([1, 1, 1]) * light
-        shade = cv2.resize(cv2.blur(flat.mean(-1), (15, 9)), (width, 140))[..., None]
+            back, ink = np.broadcast_to(base * light, (70, width, 3)), np.float32([1, 1, 1]) * light
+        shade = cv2.resize(cv2.blur(flat.mean(-1), (15, 9)), (width, 70))[..., None]
         shade = shade / (shade.mean() + 1)
         alpha = mask[..., None].astype(np.float32) / 255
         plate = np.clip((back * (1 - alpha) + ink * alpha) * (0.5 + 0.5 * shade), 0, 255).astype(np.uint8)
-        move = cv2.getPerspectiveTransform(UNIT * np.float32([width, 140]), np.float32(seen * (WIDTH, HEIGHT)))
-        plate = cv2.GaussianBlur(plate, (0, 0), rng.uniform(0.6, 2))
+        move = cv2.getPerspectiveTransform(UNIT * np.float32([width, 70]), np.float32(seen * (WIDTH, HEIGHT)))
+        plate = cv2.GaussianBlur(plate, (0, 0), rng.uniform(0.3, 1))
         layer = cv2.warpPerspective(plate, move, (WIDTH, HEIGHT))
-        cover = cv2.warpPerspective(np.full((140, width), 255, np.uint8), move, (WIDTH, HEIGHT))[..., None].astype(np.uint16)
-        return ((picture * (255 - cover) + layer * cover) // 255).astype(np.uint8), [CHARS.index(c) for c in text] + [0] * (8 - len(text))
+        cover = cv2.warpPerspective(np.full((70, width), 255, np.uint8), move, (WIDTH, HEIGHT))
+        return paste(picture, layer, cover), [CHARS.index(c) for c in text] + [0] * (8 - len(text))
 
     def spoil(self, picture, rng):
         """Low resolution, motion, bad focus and JPEG."""
