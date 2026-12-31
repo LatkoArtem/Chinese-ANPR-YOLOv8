@@ -115,6 +115,7 @@ function buildTable(s) {
   $('legend').replaceChildren(...s.recorded ? [note('right', t.legendRight), note('wrong', t.legendWrong), el('span', { textContent: t.legendRows })]
     : [note('sure', t.legendSure), note('half', t.legendHalf), note('low', t.legendLow)])
   for (const e of document.querySelectorAll('#tracks .old')) e.hidden = !s.recorded
+  $('tracks').parentElement.classList.toggle('photo', s.frames === 1)
 }
 
 function updateTable(s) {
@@ -143,7 +144,7 @@ function updatePanel(s) {
   if (!track) return
   $('panel-title').textContent = t.plate(track.id)
   const now = look?.frame === s.frame
-  $('panel-sub').textContent = !look ? t.later(track.seen[0].frame + 1) : now ? t.onFrame(s.frame + 1, look.box.map(Math.round)) : t.gone(s.frame + 1, look.frame + 1)
+  $('panel-sub').textContent = !look ? t.later(track.seen[0].frame + 1) : now ? s.frames === 1 ? t.onPhoto(look.box.map(Math.round)) : t.onFrame(s.frame + 1, look.box.map(Math.round)) : t.gone(s.frame + 1, look.frame + 1)
   $('cut').setAttribute('aria-label', now ? t.cutLabel(look.text) : '—')
   $('flat').setAttribute('aria-label', now ? t.flatLabel(look.text) : '—')
   const body = $('places').tBodies[0], verdict = $('verdict')
@@ -151,8 +152,8 @@ function updatePanel(s) {
   const voted = votes(track)[at], n = Math.max(look.text.length, voted.text.length, track.drawn?.length ?? 0), places = [...Array(n).keys()]
   const head = (title, sub) => el('th', { scope: 'row' }, title, ...sub ? [el('small', { textContent: sub })] : [])
   const rows = [
-    el('tr', {}, head(t.rowFrame, t.rowFrameSub), ...places.map(i => cell(look.text[i] ?? '', look.sure[i]))),
-    el('tr', { className: 'won' }, head(t.rowVote(at + 1), t.rowVoteSub), ...places.map(i => cell(voted.text[i] ?? '', voted.places[i][0].share))),
+    el('tr', {}, head(s.frames === 1 ? t.rowPhoto : t.rowFrame, t.rowFrameSub), ...places.map(i => cell(look.text[i] ?? '', look.sure[i]))),
+    ...s.frames > 1 ? [el('tr', { className: 'won' }, head(t.rowVote(at + 1), t.rowVoteSub), ...places.map(i => cell(voted.text[i] ?? '', voted.places[i][0].share)))] : [],
   ]
   const second = voted.places.map(p => p[1]?.share >= 0.005 ? p[1] : null)
   if (second.slice(0, n).some(Boolean)) rows.push(el('tr', { className: 'plain' }, head(t.rowNext), ...places.map(i => {
@@ -170,7 +171,8 @@ function updatePanel(s) {
     say(!bad, `${bad ? t.wrong(bad) : t.right} ${old ? t.oldWrong(Math.min(7, old)) : t.oldRight}`)
   } else {
     const least = Math.min(...voted.places.map(p => p[0].share), at ? 1 : Math.min(...look.sure))
-    say(least >= 0.6, least >= 0.6 ? t.sure(percent(least)) : t.unsure)
+    const photo = s.frames === 1
+    say(least >= 0.6, least >= 0.6 ? (photo ? t.surePhoto : t.sure)(percent(least)) : photo ? t.unsurePhoto : t.unsure)
   }
 }
 const marked1 = (char, right) => char === undefined ? [el('span', { className: 'miss', textContent: '–' })] : marked(char, right)
