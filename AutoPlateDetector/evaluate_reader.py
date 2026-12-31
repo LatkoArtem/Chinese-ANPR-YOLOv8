@@ -112,29 +112,34 @@ def read_with_own(photos, boxes, path, weights):
     path.write_text("\n".join(lines) + "\n", "utf-8")
 
 
-def check_browser_detector(photos, boxes, weights, each=100):
+def some_of(photos, each=100):
+    return [i for part in dict.fromkeys(photos.part) if part != "provinces" for i in np.flatnonzero(photos.part == part)[:each]]
+
+
+def find_boxes_as_browser(photos, path, weights):
     """The detector as the web page runs it: 8-bit weights and pictures prepared by for_browser_detector()."""
     import onnxruntime
 
-    session = onnxruntime.InferenceSession(str(weights), providers=["CPUExecutionProvider"])
-    some = [i for part in dict.fromkeys(photos.part) if part != "provinces" for i in np.flatnonzero(photos.part == part)[:each]]
-    hits = {k: {0.5: 0, 0.7: 0} for k in ("browser", "original")}
-    for n, i in enumerate(some):
+    session, found = onnxruntime.InferenceSession(str(weights), providers=["CPUExecutionProvider"]), np.zeros((len(photos), 5), np.float32)
+    for n, i in enumerate(some_of(photos)):
         image, left, top, scale = for_browser_detector(photos[i])
         out = session.run(None, {"images": image})[0][0]
         x, y, w, h, sure = out[:, out[4].argmax()]
-        found = np.array([x - w / 2 - left, y - h / 2 - top, x + w / 2 - left, y + h / 2 - top]) / scale
-        for name, box in (("browser", found if sure >= 0.05 else [0] * 4), ("original", boxes[i, :4])):
-            for level in hits[name]:
-                hits[name][level] += overlap(box, photos.truth[i][0]) >= level
+        if sure >= 0.05:
+            found[i] = [*(np.array([x - w / 2 - left, y - h / 2 - top, x + w / 2 - left, y + h / 2 - top]) / scale), sure]
         if n % 100 == 0:
-            print(f"  {n} of {len(some)}", flush=True)
+            print(f"  {n}", flush=True)
+    np.save(path, found)
+
+
+def compare_detectors(photos, original, browser):
+    some = some_of(photos)
     with open(OUT / "detector.csv", "w", newline="", encoding="utf-8") as f:
         table = csv.writer(f)
-        table.writerow(["detector", "photos", "found, overlap from 0.5, %", "found, overlap from 0.7, %"])
-        for name, title in (("browser", "8-bit weights, onnxruntime"), ("original", "last.pt")):
-            table.writerow([title, len(some), *(f"{100 * v / len(some):.1f}" for v in hits[name].values())])
-            print(title, len(some), hits[name])
+        table.writerow(["detector", "photos", "found, overlap from 0.5, %", "found, overlap from 0.7, %", "mean overlap"])
+        for title, boxes in (("8-bit weights, onnxruntime", browser), ("last.pt", original)):
+            met = np.array([overlap(boxes[i, :4], photos.truth[i][0]) for i in some])
+            table.writerow([title, len(some), *(f"{100 * (met >= level).mean():.1f}" for level in (0.5, 0.7)), f"{met.mean():.3f}"])
 
 
 def measure_video(data):
@@ -191,6 +196,7 @@ def tables(photos, boxes, data, key):
 
     if key == "dev":
         return write(data / "photos_dev.csv", "part", groups[:-1])
+    compare_detectors(photos, boxes, np.load(data / f"{key}_browser.npy"))
     page = {"photos": write(OUT / "photos.csv", "part", groups), "provinces": write(OUT / "provinces.csv", "province", by_province)}
     (new_video, old_video), (small, full) = (list(csv.reader(open(OUT / f"{name}.csv", encoding="utf-8")))[1:] for name in ("video", "detector"))
     page["video"] = {"cars": int(new_video[1]), "seen": int(new_video[2]), **{k: {"frame": int(v[3]), "track": int(v[5])}
@@ -213,13 +219,15 @@ def main():
     OUT.mkdir(parents=True, exist_ok=True)
     if "boxes" in a.steps:
         find_boxes(photos, at, a.detector)
+    if "browser" in a.steps:
+        find_boxes_as_browser(photos, a.data / f"{a.set}_browser.npy", a.browser)
+    if not at.is_file():
+        return
     boxes = np.load(at)
     if "easyocr" in a.steps:
         read_with_easyocr(photos, boxes, a.data / f"{a.set}_easyocr.tsv")
     if "own" in a.steps:
         read_with_own(photos, boxes, a.data / f"{a.set}_own.tsv", a.reader)
-    if "browser" in a.steps:
-        check_browser_detector(photos, boxes, a.browser)
     if "video" in a.steps:
         measure_video(a.data)
     if "table" in a.steps:

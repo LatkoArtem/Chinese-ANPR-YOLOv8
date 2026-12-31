@@ -7,7 +7,7 @@ const here = new URL('.', import.meta.url).href
 async function download(name, tell) {
   const answer = await fetch(new URL(name, here))
   if (!answer.ok) throw new Error(`${name}: HTTP ${answer.status}`)
-  const total = +answer.headers.get('x-size') || SIZES[name], parts = []
+  const total = SIZES[name], parts = []
   let got = 0
   for (const stream = answer.body.getReader(); ;) {
     const { done, value } = await stream.read()

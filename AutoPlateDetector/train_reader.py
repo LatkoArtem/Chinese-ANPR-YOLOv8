@@ -15,6 +15,7 @@ import random
 import sys
 import threading
 import time
+from collections import deque
 from pathlib import Path
 
 import cv2
@@ -351,7 +352,7 @@ def check(model, dev, device):
                             for i in range(0, len(cuts), 256)])
     whole = right.all(1)
     model.train()
-    return whole.mean(), {p: round(100 * whole[part == p].mean(), 1) for p in dict.fromkeys(part)}, 100 * right[codes[:, 0] != 1, 0].mean()
+    return whole.mean(), {str(p): round(100 * float(whole[part == p].mean()), 1) for p in dict.fromkeys(part)}, 100 * right[codes[:, 0] != 1, 0].mean()
 
 
 def export(model, path):
@@ -368,7 +369,7 @@ def main():
     p.add_argument("data", type=Path)
     p.add_argument("--fonts", type=Path, required=True, help="a folder with .ttf files for the drawn plates")
     p.add_argument("--run", type=Path, default=Path("runs/reader"))
-    p.add_argument("--steps", type=int, default=30000)
+    p.add_argument("--steps", type=int, default=20000)
     p.add_argument("--batch", type=int, default=256)
     p.add_argument("--lr", type=float, default=2e-3)
     p.add_argument("--minutes", type=float, default=55, help="stop after this long; run the command again to go on")
@@ -426,9 +427,14 @@ def main():
 
     for _ in range(a.threads):
         threading.Thread(target=work, daemon=True).start()
-    total, count, saved_at, shown = [0.0, 0.0], 0, time.time(), time.time()
+    total, count, saved_at, shown, older = [0.0, 0.0], 0, time.time(), time.time(), deque()
     while step < a.steps and time.time() - began < a.minutes * 60:
-        x, corners, codes = (torch.from_numpy(t).to(device, non_blocking=True) for t in ready.get(timeout=300))
+        # The processor makes pictures slower than the graphics card learns from them, so each batch is used twice,
+        # a few steps apart and in another light.
+        made = older.popleft() if step % 2 and len(older) > 4 else ready.get(timeout=300)
+        if step % 2 == 0:
+            older.append(made)
+        x, corners, codes = (torch.from_numpy(t).to(device, non_blocking=True) for t in made)
         rate = a.lr * min(1, (step + 1) / 1000) * (0.5 + 0.5 * math.cos(math.pi * step / a.steps)) + 1e-6
         for group in optimizer.param_groups:
             group["lr"] = rate
