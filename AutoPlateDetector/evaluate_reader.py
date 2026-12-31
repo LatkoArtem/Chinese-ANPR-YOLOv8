@@ -23,7 +23,7 @@ import numpy as np
 from PIL import Image
 
 from plate_reader import PROVINCES, PlateReader
-from reader_data import parse
+from reader_data import hashed, parse
 from score import overlap
 
 HERE = Path(__file__).resolve().parent
@@ -197,6 +197,11 @@ def tables(photos, boxes, data, key):
     if key == "dev":
         return write(data / "photos_dev.csv", "part", groups[:-1])
     compare_detectors(photos, boxes, np.load(data / f"{key}_browser.npy"))
+    # One line for every photo, so that all the shares can be counted again. The plates themselves are not written down.
+    with open(OUT / "answers.csv", "w", newline="", encoding="utf-8") as f:
+        table = csv.writer(f)
+        table.writerow(["part", "sha256_of_file_name", "province", "found by the detector", *right])
+        table.writerows([part[i], hashed(name), province[i], *(int(c[i]) for c in (met, *right.values()))] for i, name in enumerate(photos.names))
     page = {"photos": write(OUT / "photos.csv", "part", groups), "provinces": write(OUT / "provinces.csv", "province", by_province)}
     (new_video, old_video), (small, full) = (list(csv.reader(open(OUT / f"{name}.csv", encoding="utf-8")))[1:] for name in ("video", "detector"))
     page["video"] = {"cars": int(new_video[1]), "seen": int(new_video[2]), **{k: {"frame": int(v[3]), "track": int(v[5])}

@@ -105,6 +105,11 @@ def split(found, green):
     return out, text, where
 
 
+def hashed(name):
+    """The name of a photo holds the text of the plate, so lists of photos keep only this."""
+    return hashlib.sha256(name.encode()).hexdigest()[:20]
+
+
 def write_blob(path, items):
     """Many small files in one: path.bin with the bytes one after another, path.npz with where each begins."""
     starts, extra = [0], defaultdict(list)
@@ -161,7 +166,7 @@ def main():
     with open(HERE.parent / "results/reader/test_photos.csv", "w", newline="", encoding="utf-8") as f:
         table = csv.writer(f)
         table.writerow(["part", "sha256_of_file_name"])
-        table.writerows((part, hashlib.sha256(n.encode()).hexdigest()[:20]) for part, n in parts["test"])
+        table.writerows((part, hashed(n)) for part, n in parts["test"])
     for name in parts:
         texts = {text[n] for _, n in parts[name]}
         print(f"{name}: {len(parts[name])} photos, {len(texts)} plates,", dict(Counter(part for part, _ in parts[name])))
