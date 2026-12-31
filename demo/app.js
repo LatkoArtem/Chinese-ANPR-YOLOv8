@@ -4,7 +4,7 @@ import { TEXT } from './text.js'
 const $ = id => document.getElementById(id)
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e }
 const svg = (tag, attributes = {}, ...kids) => { const e = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const k in attributes) e.setAttribute(k, attributes[k]); e.append(...kids); return e }
-const percent = share => `${share >= 0.995 ? 100 : Math.floor(share * 100)}%`
+const percent = share => `${Math.floor(share * 100 + 1e-6)}%`
 const remember = (key, value) => { try { localStorage[key] = value } catch { /* private window */ } }
 const recall = key => { try { return localStorage[key] } catch { return null } }
 
@@ -152,7 +152,7 @@ function updatePanel(s) {
   const voted = votes(track)[at], n = Math.max(look.text.length, voted.text.length, track.drawn?.length ?? 0), places = [...Array(n).keys()]
   const head = (title, sub) => el('th', { scope: 'row' }, title, ...sub ? [el('small', { textContent: sub })] : [])
   const rows = [
-    el('tr', {}, head(s.frames === 1 ? t.rowPhoto : t.rowFrame, t.rowFrameSub), ...places.map(i => cell(look.text[i] ?? '', look.sure[i]))),
+    el('tr', {}, head(s.frames === 1 ? t.rowPhoto : t.rowFrame, t.rowFrameSub), ...places.map(i => cell(look.text[i] ?? '', Math.min(0.99, look.sure[i])))),  // a network is never completely sure
     ...s.frames > 1 ? [el('tr', { className: 'won' }, head(t.rowVote(at + 1), t.rowVoteSub), ...places.map(i => cell(voted.text[i] ?? '', voted.places[i][0].share)))] : [],
   ]
   const second = voted.places.map(p => p[1]?.share >= 0.005 ? p[1] : null)
@@ -170,7 +170,7 @@ function updatePanel(s) {
     const bad = wrongPlaces(voted.text, track.drawn), old = wrongPlaces(look.old, track.drawn)
     say(!bad, `${bad ? t.wrong(bad) : t.right} ${old ? t.oldWrong(Math.min(7, old)) : t.oldRight}`)
   } else {
-    const least = Math.min(...voted.places.map(p => p[0].share), at ? 1 : Math.min(...look.sure))
+    const least = Math.min(...voted.places.map(p => p[0].share), at ? 1 : Math.min(0.99, ...look.sure))
     const photo = s.frames === 1
     say(least >= 0.6, least >= 0.6 ? (photo ? t.surePhoto : t.sure)(percent(least)) : photo ? t.unsurePhoto : t.unsure)
   }

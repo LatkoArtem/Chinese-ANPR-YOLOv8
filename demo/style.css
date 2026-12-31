@@ -235,7 +235,7 @@ figcaption { padding-top: 6px; font-size: .8125rem; line-height: 1.3; color: var
   .tracks tbody tr.picked { box-shadow: inset 3px 0 var(--action) }
   .tracks td.num { display: none }
   .tracks td.strip-cell { order: 1 }
-  .tracks td.old::before { content: "EasyOCR"; margin-right: 8px; font: .8125rem/1 var(--sans); color: var(--text-2) }
+  .tracks td.old:not(:empty)::before { content: "EasyOCR"; margin-right: 8px; font: .8125rem/1 var(--sans); color: var(--text-2) }
   .strip i { top: -4px; bottom: -4px }
   .cuts { gap: 8px }
   .places tr { display: grid; grid-template-columns: repeat(var(--n, 7), 1fr) }
