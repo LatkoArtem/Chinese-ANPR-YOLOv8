@@ -167,8 +167,8 @@ function updatePanel(s) {
   body.replaceChildren(...rows)
   const say = (ok, text) => verdict.replaceChildren(svg('svg', { viewBox: '0 0 20 20', class: ok ? 'ok' : 'no', 'aria-hidden': 'true' }, svg('path', { d: ICON[ok ? 'ok' : 'no'] })), el('span', { textContent: text }))
   if (track.drawn) {
-    const bad = wrongPlaces(voted.text, track.drawn), old = wrongPlaces(look.old, track.drawn)
-    say(!bad, `${bad ? t.wrong(bad) : t.right} ${old ? t.oldWrong(Math.min(7, old)) : t.oldRight}`)
+    const bad = wrongPlaces(voted.text, track.drawn)
+    say(!bad, `${bad ? t.wrong(bad) : t.right} ${look.old === track.drawn ? t.oldRight : t.oldWrong}`)
   } else {
     const least = Math.min(...voted.places.map(p => p[0].share), at ? 1 : Math.min(0.99, ...look.sure))
     const photo = s.frames === 1
