@@ -178,7 +178,8 @@ class Pictures:
     def __init__(self, data, fonts):
         meta = np.load(data / "train.npz")
         self.starts, self.corners, self.code = meta["starts"], meta["corners"].astype(np.float32), meta["code"].astype(np.int64)
-        self.bytes = np.memmap(data / "train.bin", np.uint8, "r")
+        # Read piece by piece: a memory map of this file would take a gigabyte of the working memory.
+        self.file, self.one_at_a_time = open(data / "train.bin", "rb"), threading.Lock()
         self.glyphs = glyphs(fonts)
         self.blue = self.code[:, 7] == 0
         province = self.code[:, 0]
@@ -190,7 +191,10 @@ class Pictures:
         self.cumulative = np.cumsum(weight / weight.sum())
 
     def photo(self, i):
-        return cv2.imdecode(self.bytes[self.starts[i]:self.starts[i + 1]], cv2.IMREAD_COLOR_RGB)
+        with self.one_at_a_time:
+            self.file.seek(self.starts[i])
+            data = self.file.read(self.starts[i + 1] - self.starts[i])
+        return cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR_RGB)
 
     def view(self, corners, rng):
         """How the camera could have seen the plate. Returns the projection to the input of the network."""
