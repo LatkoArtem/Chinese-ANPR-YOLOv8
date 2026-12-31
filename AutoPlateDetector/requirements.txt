@@ -9,5 +9,9 @@ numpy==2.5.5
 pillow==13.0.0
 tqdm==4.70.2
 pytest==9.2.0
+onnxruntime==1.32.0
+onnx==1.24.0
+onnxslim==0.1.101
+fonttools==4.69.1
 # Not pinned: YouTube changes often, and only a recent version can download from it.
 yt-dlp
