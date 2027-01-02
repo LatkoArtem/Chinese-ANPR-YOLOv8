@@ -40,7 +40,8 @@ async function drawPicture(s) {
   s.lost = !image
   const canvas = $('picture')
   canvas.hidden = s.lost; $('marks').toggleAttribute('hidden', s.lost)
-  if (s === example && s.lost !== !!notices.example) { if (s.lost) pause(); notice('example', s.lost ? 'noPicture' : null, { actions: ['retry'] }) }
+  if (s.lost) pause()
+  if (s === example && s.lost !== !!notices.example) { notice('example', s.lost ? 'noPicture' : null, { actions: ['retry'] }) }
   if (image) {
     if (canvas.width !== s.size[0] || canvas.height !== s.size[1]) [canvas.width, canvas.height] = s.size
     canvas.getContext('2d').drawImage(image, 0, 0, ...s.size)
@@ -53,18 +54,23 @@ function drawMarks(s) {
   const marks = $('marks'), [w, h] = s.size, frame = $('frame').getBoundingClientRect()
   marks.setAttribute('viewBox', `0 0 ${w} ${h}`)
   const unit = Math.max(w / frame.width, h / frame.height), size = 14 * unit
+  const shapes = [], labels = [], taken = []
   // The picked plate comes last, so that no other label covers it.
-  marks.replaceChildren(...[...s.tracks].sort((a, b) => (a === s.track) - (b === s.track)).flatMap(track => {
+  for (const track of [...s.tracks].sort((a, b) => (a === s.track) - (b === s.track))) {
     const at = lookAt(track, s.frame), look = track.seen[at]
-    if (look?.frame !== s.frame) return []
+    if (look?.frame !== s.frame) continue
     const text = votes(track)[at].text, points = look.corners.join(' '), wide = (text.length * 0.62 + 1.5) * size
-    const x = Math.min(w - wide, Math.max(0, look.box[0])), top = Math.min(...look.corners.filter((_, i) => i % 2)), y = Math.max(0, top - size * 1.9)
-    const group = svg('g', { class: track === s.track ? 'picked' : '' },
-      svg('polygon', { points, class: 'halo' }), svg('polygon', { points }), svg('rect', { x, y, width: wide, height: size * 1.6 }),
-      Object.assign(svg('text', { x: x + size * 0.5, y: y + size * 1.15, 'font-size': size }), { textContent: text }))
-    group.addEventListener('click', () => { s.track = track; draw() })
-    return [group]
-  }))
+    const ys = look.corners.filter((_, i) => i % 2), inside = x => Math.min(w - wide, Math.max(0, x)), tall = size * 1.6
+    const above = Math.max(0, Math.min(...ys) - size * 1.9), under = Math.min(h - tall, Math.max(...ys) + size * 0.3), left = inside(look.box[0]), right = inside(look.box[2] - wide)
+    // Close plates on a photo: a label that would cover another one moves. In a video it would jump from frame to frame.
+    const places = [[left, above], [right, above], [left, under], [right, under]], free = ([x, y]) => !taken.some(l => Math.abs(l.y - y) < tall && x < l.x + l.wide && l.x < x + wide)
+    const [x, y] = s.frames === 1 && places.find(free) || places[0]
+    taken.push({ x, y, wide })
+    const part = (...kids) => { const g = svg('g', { class: track === s.track ? 'picked' : '' }, ...kids); g.addEventListener('click', () => { s.track = track; draw() }); return g }
+    shapes.push(part(svg('polygon', { points, class: 'halo' }), svg('polygon', { points })))
+    labels.push(part(svg('rect', { x, y, width: wide, height: tall }), Object.assign(svg('text', { x: x + size * 0.5, y: y + size * 1.15, 'font-size': size }), { textContent: text })))
+  }
+  marks.replaceChildren(...shapes, ...labels)
 }
 
 /** The plate as the detector gives it, and seen from the front: every pixel of the flat picture is looked up on the frame. */
@@ -380,7 +386,7 @@ async function search(canvas, levels, before, all, time, mine) {
 /** Where some plates were seen at once, the parts of the photo were not searched. This does it, and what was read already stays. */
 async function searchSmaller() {
   const s = own, mine = work = { stopped: false }, before = s.tracks.map(k => k.seen[0])
-  notice('own', null); draw(); busy(t.reading(1, 1), 0); $('busy').scrollIntoView({ block: 'nearest' })
+  notice('own', null); draw(); busy(t.reading(1, 1), 0); $('busy').scrollIntoView({ block: 'nearest' }); $('stop').focus({ preventScroll: true })
   try {
     const { plates, left, detectMs, readMs } = await search(await s.picture(0), s.left, before, true, { detectMs: s.time[0], readMs: s.time[1] }, mine)
     if (work !== mine) return
@@ -390,6 +396,8 @@ async function searchSmaller() {
     if (fresh.length || !mine.stopped) notice('own', 'searched', { calm: true, args: [fresh.length] })
   } catch (error) { trouble(error, true, mine) }
   finish(mine)
+  // The button that was pressed is gone, and so is "Stop": the keyboard goes on from the picked plate.
+  if (tab === 'own' && own === s && [document.body, $('stop')].includes(document.activeElement)) s.track.row.button.focus({ preventScroll: true })
 }
 
 /** What went wrong with the visitor's file, and how to go on. */
@@ -470,7 +478,7 @@ $('live').addEventListener('click', () => read(frameOfExample(example.frame)))
 const voted = track => votes(track)[Math.max(0, lookAt(track, session().frame))].text
 $('copy').addEventListener('click', () => copy($('copy'), voted(session().track)))
 $('copy-all').addEventListener('click', () => copy($('copy-all'), own.tracks.map(k => votes(k).at(-1).text).join('\n')))
-$('stop').addEventListener('click', () => { if (work) { work.stopped = true; $('busy').hidden = true; if (!own?.frames) { own = null; work = null; draw() } } })
+$('stop').addEventListener('click', () => { if (work) { work.stopped = true; $('busy').hidden = true; if (!own?.frames) { work = null; if (own) notice('own', 'stoppedEarly', { calm: true, actions: ['again', 'another'] }); draw() } } })
 const stage = $('frame'), dragged = e => { if (tab !== 'accuracy') { e.preventDefault(); if (tab === 'own') $('drop').classList.toggle('over', e.type === 'dragover') } }
 for (const name of ['dragover', 'dragleave']) stage.addEventListener(name, dragged)
 stage.addEventListener('drop', e => { dragged(e); const [file] = e.dataTransfer.files; if (file) read(file) })
