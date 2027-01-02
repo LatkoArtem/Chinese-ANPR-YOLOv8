@@ -177,7 +177,10 @@ def tables(photos, boxes, data, key):
              "EasyOCR, true box": np.array([a[1] == t for a, t in zip(old, texts)]),
              # The province is the hardest character for EasyOCR, so here is the chain with it forgiven.
              "new, without the province": np.array([a[0][1:] == t[1:] for a, t in zip(new, texts)]) & met,
-             "EasyOCR, without the province": np.array([a[0][1:] == t[1:] for a, t in zip(old, texts)]) & met}
+             "EasyOCR, without the province": np.array([a[0][1:] == t[1:] for a, t in zip(old, texts)]) & met,
+             # It often takes the edge of the plate for one more character, and ocr_plate() keeps the end of the line, so the letters move by one.
+             "EasyOCR, moved letters forgiven": np.array([a[0] == t or len(a[0]) == len(t) and a[0][0] == t[0] and a[0][1:-1] == t[2:]
+                                                          for a, t in zip(old, texts)]) & met}
     part, province = np.array(photos.part), np.array([t[0] for t in texts])
     groups = [(p, part == p) for p in PARTS]
     groups.insert(8, ("all blue", ~np.isin(part, ["green", "provinces"])))
