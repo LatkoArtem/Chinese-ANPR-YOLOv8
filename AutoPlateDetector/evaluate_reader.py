@@ -4,6 +4,7 @@
     python evaluate_reader.py data easyocr    the old reader on the same boxes
     python evaluate_reader.py data own        the new reader
     python evaluate_reader.py data browser --browser detector.onnx     the compressed detector on a part of the photos
+    python evaluate_reader.py data small --browser detector.onnx       how small a plate it still finds, at once and part by part
     python evaluate_reader.py data video      both readers on the drawn video with 26 cars
     python evaluate_reader.py data table      results/reader/*.csv and the numbers of the web page, demo/results.json
 
@@ -132,6 +133,65 @@ def find_boxes_as_browser(photos, path, weights):
     np.save(path, found)
 
 
+def closer(width, height):
+    """closer() in demo/anpr.js: the parts of a photo, 2 x 2 and then 4 x 4, that the page looks at when it has found nothing at once."""
+    levels = []
+    for n in (2, 4):
+        share = 1 / (n - (n - 1) * 0.25)
+        w, h = math.ceil(width * share), math.ceil(height * share)
+        if max(w, h) < 640:
+            break
+        at = lambda i, size, part: int(i * (size - part) / (n - 1) + 0.5)
+        levels.append([(at(k % n, width, w), at(k // n, height, h), w, h) for k in range(n * n)])
+    return levels
+
+
+def measure_small(photos, weights, each=25):
+    """Lays photos on a grey picture 4:3 so that the plate takes a given share of its longer side, at a random place, and looks for the plate."""
+    import onnxruntime
+
+    session = onnxruntime.InferenceSession(str(weights), providers=["CPUExecutionProvider"])
+
+    def find(picture):
+        image, left, top, scale = for_browser_detector(picture)
+        out = session.run(None, {"images": image})[0][0]
+        x, y, w, h, _ = out[:, out[4] >= 0.4]
+        return (np.array([x - w / 2 - left, y - h / 2 - top, x + w / 2 - left, y + h / 2 - top]) / scale).T
+
+    def find_closer(picture):
+        height, width = picture.shape[:2]
+        for parts in closer(width, height):
+            found = [box + [left, top, left, top] for left, top, w, h in parts for box in find(picture[top:top + h, left:left + w])
+                     if (box[0] > 2 or not left) and (box[1] > 2 or not top) and (box[2] < w - 2 or left + w >= width) and (box[3] < h - 2 or top + h >= height)]
+            if found:
+                return found
+        return []
+
+    some, lines = some_of(photos, each), []
+    for share in (8, 10, 18):
+        rng, right = np.random.default_rng(share), []
+        for i in some:
+            photo, box = photos[i], np.array(photos.truth[i][0])
+            scale = min(1, 3200 / share / (box[2] - box[0]))  # the page makes larger photos smaller
+            if scale < 1:
+                photo, box = cv2.resize(photo, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA), box * scale
+            plate_width, plate_height = box[2:] - box[:2]
+            width, height = round(plate_width * share), round(plate_width * share * 3 / 4)
+            x, y = rng.integers(0, int(width - plate_width)), rng.integers(0, int(height - plate_height))
+            move = np.array([x, y] * 2) - np.tile(box[:2], 2)
+            picture = cv2.warpAffine(photo, np.float32([[1, 0, move[0]], [0, 1, move[1]]]), (width, height), borderValue=(105, 105, 105))
+            found, seen = find(picture), lambda boxes: any(overlap(b, box + move) >= 0.5 for b in boxes)
+            right.append((seen(found), seen(found if len(found) else find_closer(picture))))
+        lines.append([f"1/{share}", len(some)])
+        for n in np.sum(right, 0).tolist():
+            lines[-1] += [n, *(f"{p:.1f}" for p in (100 * n / len(some), *interval(n, len(some))))]
+        print(lines[-1], flush=True)
+    with open(OUT / "small.csv", "w", newline="", encoding="utf-8") as f:
+        table = csv.writer(f)
+        table.writerow(["plate, share of the longer side", "photos", *(f"{how}{unit}" for how in ("found at once", "found with the search by parts") for unit in ("", ", %", ", from", ", to"))])
+        table.writerows(lines)
+
+
 def compare_detectors(photos, original, browser):
     some = some_of(photos)
     with open(OUT / "detector.csv", "w", newline="", encoding="utf-8") as f:
@@ -177,7 +237,10 @@ def tables(photos, boxes, data, key):
              "EasyOCR, true box": np.array([a[1] == t for a, t in zip(old, texts)]),
              # The province is the hardest character for EasyOCR, so here is the chain with it forgiven.
              "new, without the province": np.array([a[0][1:] == t[1:] for a, t in zip(new, texts)]) & met,
-             "EasyOCR, without the province": np.array([a[0][1:] == t[1:] for a, t in zip(old, texts)]) & met}
+             "EasyOCR, without the province": np.array([a[0][1:] == t[1:] for a, t in zip(old, texts)]) & met,
+             # It often takes the edge of the plate for one more character, and ocr_plate() keeps the end of the line, so the letters move by one.
+             "EasyOCR, moved letters forgiven": np.array([a[0] == t or len(a[0]) == len(t) and a[0][0] == t[0] and a[0][1:-1] == t[2:]
+                                                          for a, t in zip(old, texts)]) & met}
     part, province = np.array(photos.part), np.array([t[0] for t in texts])
     groups = [(p, part == p) for p in PARTS]
     groups.insert(8, ("all blue", ~np.isin(part, ["green", "provinces"])))
@@ -216,7 +279,7 @@ def tables(photos, boxes, data, key):
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("data", type=Path)
-    p.add_argument("steps", nargs="+", choices=["boxes", "easyocr", "own", "browser", "video", "table"])
+    p.add_argument("steps", nargs="+", choices=["boxes", "easyocr", "own", "browser", "small", "video", "table"])
     p.add_argument("--set", default="test", choices=["test", "dev"], help="dev is for choosing settings")
     p.add_argument("--detector", type=Path, default=HERE / "last.pt")
     p.add_argument("--browser", type=Path, help="detector.onnx, made by shrink.py")
@@ -229,6 +292,8 @@ def main():
         find_boxes(photos, at, a.detector)
     if "browser" in a.steps:
         find_boxes_as_browser(photos, a.data / f"{a.set}_browser.npy", a.browser)
+    if "small" in a.steps:
+        measure_small(photos, a.browser)
     if not at.is_file():
         return
     boxes = np.load(at)

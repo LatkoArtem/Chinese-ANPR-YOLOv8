@@ -109,6 +109,74 @@ export function boxes(output, n, { left, top, scale }, { width, height }, least 
   return kept
 }
 
+/** The detector gets every picture 640 pixels long, so a small plate on a large photo is lost. Here the photo is cut into parts that are
+ *  looked at one by one: 2 x 2, then 4 x 4, while a part still has 640 pixels of its own. Neighbours share a quarter, so that no plate is
+ *  cut in both. Each part is [left, top, width, height]. */
+export function closer(width, height) {
+  const levels = []
+  for (const n of [2, 4]) {
+    const share = 1 / (n - (n - 1) * 0.25), w = Math.ceil(width * share), h = Math.ceil(height * share)
+    if (Math.max(w, h) < SIDE) break
+    const at = (i, all, part) => Math.round(i * (all - part) / (n - 1))
+    levels.push(Array.from({ length: n * n }, (_, k) => [at(k % n, width, w), at(Math.floor(k / n), height, h), w, h]))
+  }
+  return levels
+}
+
+/** What was read in one part of the picture, moved to its place. A plate cut by an edge of the part is left to the neighbour that sees all of it. */
+export function inPlace(plates, [left, top, w, h], { width, height }) {
+  const whole = ([x1, y1, x2, y2]) => (x1 > 2 || !left) && (y1 > 2 || !top) && (x2 < w - 2 || left + w >= width) && (y2 < h - 2 || top + h >= height)
+  const move = list => list.map((v, i) => v + (i % 2 ? top : left))
+  return plates.filter(p => whole(p.box)).map(p => ({ ...p, box: move(p.box), corners: move(p.corners) }))
+}
+
+/** Two parts can see the same plate: the surer reading stays. What was found `before` stays as it is. */
+export function once(plates, before = []) {
+  const kept = [...before], least = p => Math.min(...p.sure)
+  for (const p of [...plates].sort((a, b) => least(b) - least(a))) if (kept.every(k => overlap(k.box, p.box) < 0.3)) kept.push(p)
+  return kept
+}
+
+/** Looks at the parts of a photo, one level of closer() after another, and adds to `before` what is new. Ends with the level that has found
+ *  something, or goes through them `all`. `look(part, done, total)` gives the plates of a part, or nothing when the visitor has stopped it.
+ *  `left` are the levels that were not looked at to the end. */
+export async function partByPart(levels, before, all, look) {
+  const total = levels.flat().length
+  let plates = before, done = 0
+  for (const [k, parts] of levels.entries()) {
+    const found = []
+    for (const part of parts) {
+      const answer = await look(part, done++, total)
+      if (!answer) return { plates: once(found, plates), left: levels.slice(k) }
+      found.push(...answer)
+    }
+    plates = once(found, plates)
+    if (!all && plates.length > before.length) return { plates, left: levels.slice(k + 1) }
+  }
+  return { plates, left: [] }
+}
+
+/** Does one job after another, also when the next one is asked for before the last has ended. */
+export function inTurn(job) {
+  let last = Promise.resolve()
+  return what => last = last.then(() => job(what))
+}
+
+/** Keeps a few pictures around the current frame, so that steps are instant and memory stays small. One that did not come is asked for again. */
+export function gallery(load, frames, ahead = 8) {
+  const kept = new Map()
+  const get = i => {
+    if (!kept.has(i)) { kept.set(i, load(i)); kept.get(i).catch(() => kept.delete(i)) }
+    return kept.get(i)
+  }
+  return i => {
+    for (const k of kept.keys()) if (Math.abs(k - i) > 3 * ahead) kept.delete(k)
+    const now = get(i)
+    now.then(() => { for (let k = 1; k <= ahead; k++) if (i + k < frames) get(i + k) }, () => {})
+    return now
+  }
+}
+
 /** Keeps the number of a plate from frame to frame. Simpler than ByteTrack: a plate is expected where its last two
  *  boxes point to, and the closest new box takes its number. After `patience` frames without it the number is retired. */
 export class Tracker {

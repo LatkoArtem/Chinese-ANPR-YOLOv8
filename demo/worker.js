@@ -1,5 +1,5 @@
 /** Runs the two networks away from the page, so that it never freezes. Pictures come in, plates go out, nothing is sent anywhere. */
-import { CHARS, HEIGHT, PLACES, WIDTH, boxes, cutPlate, decode, forDetector } from './anpr.js'
+import { CHARS, HEIGHT, PLACES, WIDTH, boxes, cutPlate, decode, forDetector, inTurn } from './anpr.js'
 
 let ort, detector, reader, device = 'wasm'
 const here = new URL('.', import.meta.url).href
@@ -65,7 +65,8 @@ async function read(picture, list) {
   })
 }
 
-onmessage = async ({ data }) => {
+// A new file may come while a picture of the old one is still being read, and two runs of a network at once wait for each other forever.
+onmessage = inTurn(async ({ data }) => {
   try {
     await load(!data.boxes)
     const canvas = new OffscreenCanvas(data.picture.width, data.picture.height), pen = canvas.getContext('2d', { willReadFrequently: true })
@@ -77,4 +78,4 @@ onmessage = async ({ data }) => {
     const plates = found.map((f, i) => ({ ...f, ...texts[i] })).filter(f => f.text)
     postMessage({ type: 'done', id: data.id, plates, device, detectMs: middle - began, readMs: performance.now() - middle })
   } catch (error) { postMessage({ type: 'failed', id: data.id, message: String(error?.message ?? error) }) }
-}
+})

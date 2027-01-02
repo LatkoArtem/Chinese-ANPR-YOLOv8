@@ -15,7 +15,7 @@
   --good: #198038; --bad: #da1e28; --bad-layer: #fff1f1; --pale: #c6c6c6; --middle: #78a9ff;
   --focus: #0f62fe; --stage: #f4f4f4;
   --bar: #161616; --bar-hover: #353535; --bar-text: #f4f4f4; --bar-text-2: #c6c6c6; --bar-line: #393939;
-  --sans: "IBM Plex Sans", Provinces, system-ui, sans-serif; --mono: "IBM Plex Mono", Provinces, ui-monospace, monospace;
+  --sans: "IBM Plex Sans", Provinces, system-ui, sans-serif; --mono: "IBM Plex Mono", "IBM Plex Sans", Provinces, ui-monospace, monospace;
   --quick: 110ms cubic-bezier(.2, 0, .38, .9);
   color-scheme: light;
 }
@@ -63,9 +63,12 @@ h1, h2, h3 { font-weight: 400; letter-spacing: 0 }
 .lead p { color: var(--text-2) }
 
 /* The picture and the player */
-.viewer { display: grid; grid-template-columns: minmax(0, 1fr) 464px }
-.stage { min-width: 0; border-right: 1px solid var(--line) }
-.frame { position: relative; background: var(--stage); aspect-ratio: 16 / 9; max-height: calc(100vh - 340px); min-height: 280px; width: 100%; overflow: hidden }
+/* Two columns: the picture with the table of plates under it, and the picked plate beside both. `--rest` is the height of everything but the picture. */
+.viewer { display: grid; grid-template-columns: minmax(0, 1fr) clamp(464px, 38.2vw, 600px); grid-template-rows: auto 1fr; --rest: 400px }
+.stage, .tracks { min-width: 0; grid-column: 1; border-right: 1px solid var(--line) }
+.panel { grid-column: 2; grid-row: 1 / 3 }
+.frame { position: relative; background: var(--stage); aspect-ratio: 16 / 9; max-height: calc(100vh - var(--rest)); min-height: 280px; width: 100%; overflow: hidden }
+.viewer.photo { --rest: 264px }
 .frame canvas, .frame > svg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain }
 #marks polygon { fill: none; stroke: #fff; stroke-width: 2; vector-effect: non-scaling-stroke; cursor: pointer; pointer-events: all }
 #marks .halo { stroke: #161616; stroke-width: 4 }
@@ -73,18 +76,23 @@ h1, h2, h3 { font-weight: 400; letter-spacing: 0 }
 #marks rect { fill: #161616 }
 #marks .picked rect { fill: #0f62fe }
 #marks text { fill: #fff; font-family: var(--mono); font-weight: 600; cursor: pointer }
-.drop, .busy { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 8px; padding: 24px clamp(16px, 8%, 96px); background: var(--layer) }
-.drop { outline: 1px dashed var(--line-strong); outline-offset: -16px }
+.waiting { position: absolute; inset: 0; display: grid; place-items: center; color: var(--text-2); animation: appear 1ms 400ms backwards }
+@keyframes appear { from { opacity: 0 } }
+.drop { position: absolute; inset: 0; display: grid; gap: 32px; align-content: center; padding: 48px clamp(32px, 5vw, 96px); background: var(--layer); outline: 1px dashed var(--line-strong); outline-offset: -16px }
 .drop.over { background: var(--picked); outline: 2px solid var(--action) }
-.drop h2 { font-size: 1.25rem }
-.drop p { max-width: 56ch; color: var(--text-2) }
-.viewer.empty { grid-template-columns: 1fr }
-.viewer.empty .stage { border-right: 0 }
-.viewer.empty .frame:has(.drop:not([hidden])) { aspect-ratio: auto; height: min(640px, calc(100vh - 104px)); max-height: none }
-.drop ul { margin-top: 24px; padding: 16px 0 0; border-top: 1px solid var(--line); list-style: none; max-width: 72ch; color: var(--text-2) }
-.drop li { padding: 4px 0 }
+.drop h2 { font-size: 1.25rem; margin-bottom: 8px }
+.drop p { max-width: 52ch; color: var(--text-2) }
+/* Without a file the whole rest of the window takes one. */
+main { display: flex; flex-direction: column; min-height: calc(100vh - 48px) }
+.viewer.empty { flex: 1; grid-template-columns: 1fr }
+.viewer.empty .stage { display: flex; flex-direction: column; grid-row: 1 / 3; border-right: 0 }
+.viewer.empty .frame:has(.drop:not([hidden])) { flex: 1; display: grid; aspect-ratio: auto; max-height: none }
+.viewer.empty .drop { position: static }
+.drop h3 { font-size: .875rem; font-weight: 600; padding-bottom: 8px; border-bottom: 1px solid var(--line-strong) }
+.drop dl div { display: grid; grid-template-columns: 80px 1fr; gap: 16px; padding: 12px 0; border-bottom: 1px solid var(--line) }
+.drop dt { font-weight: 600 } .drop dd { color: var(--text-2) }
 .glyph { width: 32px; height: 32px; margin-bottom: 8px; color: var(--text-2) }
-.actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 24px }
 .primary, .tertiary, .ghost { min-height: 48px; padding: 0 16px; text-align: left; transition: background var(--quick), color var(--quick) }
 .primary { background: var(--action); color: #fff; padding-right: 48px }
 .tertiary { border: 1px solid var(--link); color: var(--link) }
@@ -97,72 +105,83 @@ h1, h2, h3 { font-weight: 400; letter-spacing: 0 }
 }
 .primary:focus-visible { outline-offset: 2px }
 button:disabled { color: var(--text-3); opacity: .5; cursor: not-allowed; background: none }
-.busy { justify-content: flex-end; align-items: stretch; background: none; padding: 16px; gap: 12px; pointer-events: none }
-.busy::before { content: ""; position: absolute; inset: auto 0 0; height: 152px; background: var(--layer); border-top: 1px solid var(--line) }
-.busy > * { position: relative }
-.busy .tertiary { align-self: flex-start; pointer-events: auto; min-height: 40px }
-.busy .tertiary:not(:hover) { background: var(--layer) }
-.meter { height: 4px; background: var(--line) }
+.busy { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 52px; padding: 4px 0 0 16px; background: var(--layer) }
+.busy .ghost { min-height: 48px }
+.meter { position: absolute; inset: 0 0 auto; height: 4px; background: var(--line) }
 .meter i { display: block; height: 100%; width: 0; background: var(--action); transition: width var(--quick) }
-.notice { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; padding: 0 0 0 13px; background: var(--bad-layer); border-left: 3px solid var(--bad); min-height: 48px }
-.notice p { padding: 12px 0 }
+.notice { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; padding-left: 13px; background: var(--bad-layer); border-left: 3px solid var(--bad); border-bottom: 1px solid var(--line); min-height: 48px }
+.notice.calm { background: var(--picked); border-left-color: var(--action) }
+.notice p { flex: 1 1 320px; max-width: 110ch; padding: 12px 16px 12px 0 }
+.notice div:empty { display: none }
+.notice .ghost:hover { background: var(--hover) }
 
 .transport { display: flex; align-items: center; border-bottom: 1px solid var(--line); border-top: 1px solid var(--line); background: var(--background) }
 .transport .icon { border-right: 1px solid var(--line) }
 .transport .icon .halt, .transport.playing .icon .go { display: none }
 .transport.playing .icon .halt { display: inline }
-.transport output { font: .875rem/1 var(--mono); font-variant-numeric: tabular-nums; min-width: 9.5ch; padding: 0 16px 0 0; white-space: nowrap }
-.transport .ghost { border-left: 1px solid var(--line); min-height: 48px }
-input[type=range] { appearance: none; flex: 1; min-width: 60px; height: 48px; margin: 0 16px; background: none; cursor: pointer; --at: 50% }
+.transport output { font: .875rem/1 var(--mono); font-variant-numeric: tabular-nums; min-width: calc(9ch + 16px); padding-right: 16px; text-align: right; white-space: nowrap }
+input[type=range] { appearance: none; flex: 1; min-width: 60px; height: 48px; margin: 0 16px; background: none; cursor: pointer; --at: 23% }
 input[type=range]::-webkit-slider-runnable-track { height: 4px; background: linear-gradient(to right, var(--action) var(--at), var(--line) var(--at)) }
 input[type=range]::-moz-range-track { height: 4px; background: linear-gradient(to right, var(--action) var(--at), var(--line) var(--at)) }
 input[type=range]::-webkit-slider-thumb { appearance: none; width: 14px; height: 14px; margin-top: -5px; border-radius: 50%; background: var(--text); transition: transform var(--quick) }
 input[type=range]::-moz-range-thumb { width: 14px; height: 14px; border: 0; border-radius: 50%; background: var(--text) }
 input[type=range]:active::-webkit-slider-thumb { transform: scale(1.35); background: var(--action) }
+input[type=range]:disabled { opacity: .4; cursor: not-allowed }
 
 /* The tracks */
 table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums }
 th { font-weight: 600; text-align: left }
-.tracks th { height: 40px; padding: 0 16px; background: var(--layer); font-size: .875rem; white-space: nowrap }
-.tracks td { height: 40px; padding: 0 16px; border-bottom: 1px solid var(--line) }
+.tracks th { height: 44px; padding: 0 16px; background: var(--layer); font-size: .875rem; white-space: nowrap }
+.tracks td { height: 32px; padding: 0 16px; border-bottom: 1px solid var(--line) }
 .tracks td:first-child { padding: 0; width: 1% }
 .tracks td.num, .tracks th.num { text-align: right; width: 1%; font-family: var(--mono); font-size: .875rem; white-space: nowrap }
 .tracks th.num { font-family: inherit }
-.tracks td.old { font-family: var(--mono); width: 1%; white-space: nowrap }
+.tracks td.last { font: .9375rem/1 var(--mono); width: 1%; white-space: nowrap }
+.tracks td.last b { color: var(--bad) } .tracks td.last svg { display: inline; width: 16px; height: 16px; margin-right: 6px; vertical-align: -3px }
+.ticks { position: relative; height: 16px; font-weight: 400; font-size: .75rem; line-height: 16px; color: var(--text-2) }
+.ticks span { position: absolute; transform: translateX(-50%) } .ticks span:first-child { transform: none } .ticks span:last-child { transform: translateX(-100%) }
+.strip-head { line-height: 1.3 }
 .tracks tbody tr { cursor: pointer; transition: background var(--quick) }
 .tracks tbody tr.picked { background: var(--picked) }
 .tracks tbody tr.picked td:first-child { box-shadow: inset 3px 0 var(--action) }
-.tracks tbody button { display: block; width: 100%; height: 40px; padding: 0 16px; font: 600 1rem/1 var(--mono); text-align: left; white-space: nowrap }
+.tracks tbody button { display: block; width: 100%; min-width: 136px; height: 32px; padding: 0 16px; font: 600 1rem/1 var(--mono); text-align: left; white-space: nowrap }
 .tracks .later { color: var(--text-3); font: .875rem/1 var(--sans) }
 @media (hover: hover) { .tracks tbody tr:not(.picked):hover { background: var(--layer) } }
 .strip { position: relative; width: 100%; min-width: 120px }
 .strip svg { width: 100%; height: 18px }
 .strip rect { shape-rendering: crispEdges }
-.strip i { position: absolute; top: -11px; bottom: -11px; width: 1px; background: var(--text) }
+.strip i { position: absolute; top: -7px; bottom: -7px; width: 1px; background: var(--text) }
 .s-right, .s-sure { fill: var(--mark, #0f62fe) }
 .s-half { fill: var(--middle) }
 .s-wrong, .s-low { fill: var(--pale) }
 /* A photo is one frame, so there is nothing to follow and nothing to vote on. */
-.photo thead, .photo .strip-cell, .photo .num, .photo .legend { display: none }
+.photo .strip-head, .photo .strip-cell, .photo .tracks .num { display: none }
+.photo .tracks td.last, .photo .tracks th.last { width: auto }
 .legend { display: flex; flex-wrap: wrap; gap: 4px 20px; padding: 10px 16px; font-size: .8125rem; color: var(--text-2) }
 .legend span { display: inline-flex; align-items: center; gap: 6px }
 .legend svg { width: 14px; height: 8px; flex: none }
+/* Under the plates of a photo: what was not searched, and the button for it. */
+.photo .legend { align-items: center; gap: 0 16px; padding-block: 0; font-size: .9375rem }
+.photo .legend .ghost { padding: 0 } .photo .legend .ghost:hover { background: none; text-decoration: underline }
 .miss { color: var(--bad); text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px }
 
 /* The picked plate */
 .panel { min-width: 0; padding-bottom: 16px }
-.panel-head { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; padding: 12px 16px }
+.panel-head { display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: 8px; padding: 8px 8px 8px 16px; min-height: 64px }
+.panel-head .icon { grid-area: 1 / 2 / 3; }
+.panel-head .tick, .done .sheets { display: none } .done .tick { display: inline; color: var(--good) }
 .panel h2 { font-size: 1rem; font-weight: 600 }
-.panel-head span { font-size: .875rem; color: var(--text-2) }
+.panel-head span { grid-row: 2; font-size: .875rem; color: var(--text-2) }
 .cuts { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; padding: 0 16px 16px }
 .cuts canvas { display: block; width: 100%; aspect-ratio: 320 / 104; background: var(--layer) }
 figcaption { padding-top: 6px; font-size: .8125rem; line-height: 1.3; color: var(--text-2) }
 .places { table-layout: fixed; border-top: 1px solid var(--line) }
-.places th { width: 104px; padding: 10px 8px 10px 16px; font-size: .875rem; line-height: 1.3; vertical-align: top }
+.places th { width: 112px; padding: 10px 8px 10px 16px; font-size: .875rem; line-height: 1.3; vertical-align: top }
 .places th small { display: block; font-size: .8125rem; font-weight: 400; color: var(--text-2) }
 .places td { padding: 8px 0; text-align: center; vertical-align: top; border-left: 1px solid var(--line) }
 .places tr { border-bottom: 1px solid var(--line) }
-.places b { display: block; font: 600 1.375rem/1.3 var(--mono) }
+/* The height is set, as a Chinese character would make its row taller and an empty cell lower. */
+.places b { display: block; height: 1.3em; font: 600 1.375rem/1.3 var(--mono) }
 .places .plain b { font-size: 1.125rem; font-weight: 400 }
 .places .won { background: var(--picked) }
 .places .won b { font-size: 1.625rem }
@@ -170,9 +189,14 @@ figcaption { padding-top: 6px; font-size: .8125rem; line-height: 1.3; color: var
 .level { display: block; height: 4px; margin: 4px 6px 3px; background: var(--line) }
 .level i { display: block; height: 100%; background: var(--mark, var(--action)) }
 .level i.low { background: var(--bad) }
-.verdict { display: flex; gap: 8px; padding: 14px 16px 0; min-height: 3.5em }
+/* Room for four lines: the text below stays where it is when a sentence gets longer. */
+.verdict { padding: 14px 16px 0; min-height: 7.25em }
+.own .verdict { min-height: 4.5em } .photo .verdict { min-height: 0 }
+.verdict p { display: flex; gap: 8px; margin-bottom: 6px }
 .verdict svg { width: 20px; height: 20px; flex: none; margin-top: 1px }
-.verdict .ok { color: var(--good) } .verdict .no { color: var(--bad) }
+.ok { color: var(--good) } .no { color: var(--bad) }
+.panel .actions { padding: 0 16px; margin-top: 16px }
+.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
 .aside { padding: 8px 16px 0; font-size: .8125rem; color: var(--text-2) }
 
 /* Accuracy */
@@ -180,6 +204,7 @@ figcaption { padding-top: 6px; font-size: .8125rem; line-height: 1.3; color: var
 .accuracy h2 { font-size: 1.25rem; margin: 40px 0 6px }
 .accuracy h2:first-of-type { margin-top: 0 }
 .accuracy p { max-width: 78ch; color: var(--text-2) }
+.accuracy p + p { margin-top: 8px } .accuracy .aside { padding-left: 0 }
 .links { display: flex; flex-wrap: wrap; gap: 0 24px } .links a { display: inline-flex; align-items: center; min-height: 40px }
 .sums { display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid var(--line); margin: 0 0 32px }
 .sums div { padding: 16px; border-left: 1px solid var(--line) }
@@ -197,9 +222,13 @@ figcaption { padding-top: 6px; font-size: .8125rem; line-height: 1.3; color: var
 .results tbody th { font-weight: 400; padding-block: 8px }
 .results tbody th small { display: block; font-size: .8125rem; color: var(--text-2) }
 .results .all th, .results .all td { font-weight: 600; background: var(--layer) }
-.results .num { text-align: right; font-family: var(--mono); font-size: .875rem; white-space: nowrap; width: 1% }
-.results thead .num { font-family: inherit }
+.results .num { text-align: right; font-size: .9375rem; white-space: nowrap; width: 1% }
+.results thead .num { font-size: .875rem }
+/* The dot stays beside the name when the name takes two lines. */
+.results thead .num span { display: inline-flex; align-items: baseline; text-align: left }
 .plot { width: 44%; min-width: 180px }
+.results .plot { padding-right: 40px }
+.dot { display: inline-block; flex: none; width: 10px; height: 10px; margin-right: 6px; border-radius: 50%; background: var(--text-3) } .dot.own { background: var(--mark, #0f62fe) }
 .axis-head { position: relative; font-size: .8125rem; font-weight: 400; color: var(--text-2) }
 .axis-head span { position: absolute; transform: translateX(-50%) }
 .axis-head div { position: relative; height: 1.4em }
@@ -210,59 +239,63 @@ figcaption { padding-top: 6px; font-size: .8125rem; line-height: 1.3; color: var
 .wide { overflow-x: auto }
 .noscript { padding: 24px 16px }
 
+@media (min-width: 1101px) { .drop { grid-template-columns: 1fr 1fr; align-items: center } }
+/* One column. The picked plate comes right after the player, so that the votes are seen while the video plays. */
 @media (max-width: 1100px) {
-  .viewer { grid-template-columns: 1fr }
-  .stage { border-right: 0 }
-  .panel { border-top: 1px solid var(--line) }
-  .frame { max-height: none; min-height: 0 }
+  .viewer { grid-template-columns: minmax(0, 1fr); grid-template-rows: none }
+  .stage, .tracks { border-right: 0 }
+  .panel { grid-column: 1; grid-row: auto }
+  .tracks { border-top: 1px solid var(--line) }
+  .tracks td, .tracks tbody button { height: 44px } .strip i { top: -13px; bottom: -13px }
+  .frame { aspect-ratio: var(--ratio, 16 / 9); max-height: 65vh; min-height: 0 }
+  .plot { width: 32% } .results:not(.wordy) .first { width: 34% }
   /* Below the first screen, so it is laid out only when it comes near. */
   .tracks, .panel { content-visibility: auto; contain-intrinsic-size: auto 560px }
 }
+@media (max-width: 900px) { .results:not(.wordy) thead .num { white-space: normal; padding-block: 7px } }
 @media (max-width: 720px) {
+  main { min-height: 0 }
   .bar { flex-wrap: wrap; height: auto }
   .name { height: 48px; display: flex; align-items: center; padding-right: 8px }
+  .bar .icon, .lang button { width: 40px; min-width: 0; padding-inline: 0 }
   .tabs { order: 3; width: 100%; border-top: 1px solid var(--bar-line) }
   .tabs button { flex: 1; height: 44px; padding: 0 4px }
   .lead { padding: 12px 16px }
   .lead h1 { font-size: 1.125rem }
-  .viewer.empty .frame:has(.drop:not([hidden])) { height: auto }
-  .frame .drop { position: static }
-  /* The progress goes under the picture, otherwise it covers most of it. */
-  .frame:has(.busy:not([hidden])) { overflow: visible; margin-bottom: 152px }
-  .busy { inset: 100% 0 auto; height: 152px }
-  .drop { padding: 32px }
-  .transport { flex-wrap: wrap }
-  .transport .icon { flex: 1 }
-  .transport output { padding: 0 16px; order: 1 }
-  .transport input { order: 2; flex: 1 1 100%; margin: 0 16px }
-  .transport .ghost { order: 3; flex: 1; border-left: 0; border-top: 1px solid var(--line); text-align: center }
-  .tracks thead { display: none }
+  .drop { padding: 32px } .drop dl div { grid-template-columns: 1fr; gap: 2px }
+  .notice p { flex-basis: 100% } .notice p:has(+ :not(:empty)) { padding-bottom: 0 } #notice-actions { margin-left: -16px }
+  .transport .icon { border: 0 } .transport output { min-width: 0 } input[type=range] { margin: 0 12px 0 4px }
+  .tracks table, .tracks thead, .tracks tbody { display: block }
+  .tracks thead tr { display: block } .tracks thead th { display: none } .tracks thead .strip-head { display: block; width: auto; height: auto; padding: 8px 16px 4px } .photo .tracks thead { display: none }
   .tracks tbody tr { display: grid; grid-template-columns: 1fr auto; align-items: center; border-bottom: 1px solid var(--line) }
   .tracks td { border: 0; height: auto; width: auto !important }
   .tracks td.strip-cell { grid-column: 1 / -1; padding: 0 16px 12px }
-  .tracks td.old { font-size: .9375rem }
   .tracks tbody tr.picked td:first-child { box-shadow: none }
   .tracks tbody tr.picked { box-shadow: inset 3px 0 var(--action) }
   .tracks td.num { display: none }
   .tracks td.strip-cell { order: 1 }
-  .tracks td.old:not(:empty)::before { content: "EasyOCR"; margin-right: 8px; font: .8125rem/1 var(--sans); color: var(--text-2) }
+  .tracks td.last { padding: 0 16px } .tracks td.last:not(:empty)::before { content: attr(data-name); margin-right: 8px; font: .8125rem/1 var(--sans); color: var(--text-2) }
   .strip i { top: -4px; bottom: -4px }
-  .cuts { gap: 8px }
+  .panel .ghost { padding-left: 0 } .panel .actions { column-gap: 16px }
+  .panel-head { min-height: 48px; padding-block: 4px } .panel-head h2 { line-height: 1.25 }
+  .cuts { gap: 8px; padding-bottom: 12px }
   .places tr { display: grid; grid-template-columns: repeat(var(--n, 7), 1fr) }
-  .places th { grid-column: 1 / -1; width: auto; padding: 10px 16px 2px }
+  .places th { grid-column: 1 / -1; width: auto; padding: 10px 6px 2px }
   .places th small { display: inline; margin-left: 8px }
-  .places td { border: 0 }
+  .places td { border: 0 } .places tr { padding: 0 10px }
   .sums { grid-template-columns: 1fr }
   .sums div { border-left: 0; border-top: 1px solid var(--line) }
   .sums div:first-child { border-top: 0 }
   .switch { display: flex } .switch button { flex: 1; padding: 0 8px }
-  .results thead { display: none }
-  .results tbody tr { display: grid; grid-template-columns: 1fr auto auto; border-bottom: 1px solid var(--line); padding: 8px 0 }
+  /* The head stays as a key to the colours and an axis over the lines. */
+  .results thead tr { display: flex; flex-wrap: wrap; gap: 4px 20px; padding: 10px 8px 4px; background: var(--layer) }
+  .results thead tr > * { height: auto; padding: 0; border: 0; width: auto } .results thead .num { width: auto } .results thead .count { display: none }
+  .results thead .first { flex: 1 1 100% } .results thead .plot { order: 1; flex: 1 1 100%; padding: 0 }
+  .axis-head span:first-child { transform: none } .axis-head span:last-child { transform: translateX(-100%) }
+  .results .plot { padding-right: 8px } .results tbody .count::after { content: "\a0" attr(data-unit) }
+  .results tbody tr { display: grid; grid-template-columns: 1fr auto; border-bottom: 1px solid var(--line); padding: 8px 0 }
   .results tbody th, .results tbody td { border: 0; height: auto; padding: 4px 8px }
-  .results tbody th { grid-column: 1 / -1 }
   .results .plot { grid-column: 1 / -1; width: 100% }
-  .results tbody tr { grid-template-columns: 1fr 1fr }
-  .results tbody th { grid-column: 1 }
   .results tbody .num { width: auto; align-self: start }
   .results td[data-name] { text-align: left; display: flex; gap: 8px; align-items: baseline }
   .results td[data-name]:last-child { justify-content: flex-end }

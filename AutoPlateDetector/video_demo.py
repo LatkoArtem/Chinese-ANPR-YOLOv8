@@ -3,6 +3,7 @@
     python video_demo.py demo.mp4                     a video file
     python video_demo.py https://www.youtube.com/...  a link, downloaded with yt-dlp
     python video_demo.py demo.mp4 --reader easyocr    the old reader, to compare
+    python video_demo.py demo.mp4 --webm              the result as WebM, which a browser can play
 
 Writes output/<name>_plates.mp4 with the plates drawn on it and output/<name>_plates.csv
 with every reading. The detector is last.pt, the reader is reader.onnx.
@@ -104,6 +105,15 @@ class OwnReader:
         return vote_by_character(readings[-last:])[0]
 
 
+def video_writer(path, fps, size):
+    """MPEG-4, which is quick to write but does not open in a browser, or VP8 for a path that ends with .webm.
+    OpenCV cannot write H.264 on every system."""
+    out = cv2.VideoWriter(str(path), cv2.VideoWriter_fourcc(*("VP80" if path.suffix == ".webm" else "mp4v")), fps, size)
+    if not out.isOpened():
+        sys.exit(f"Cannot write {path}")
+    return out
+
+
 def draw_plate(frame, box, crop, text, font):
     """Green box, and above it the enlarged plate with the text that was read."""
     height, width = frame.shape[:2]
@@ -126,9 +136,7 @@ def process(video, out_video, out_csv, model, reader):
     if not cap.isOpened():
         sys.exit(f"Cannot open {video} as a video")
     size = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)), int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
-    out = cv2.VideoWriter(str(out_video), cv2.VideoWriter_fourcc(*"mp4v"), cap.get(cv2.CAP_PROP_FPS) or 25, size)
-    if not out.isOpened():
-        sys.exit(f"Cannot write {out_video}")
+    out = video_writer(out_video, cap.get(cv2.CAP_PROP_FPS) or 25, size)
     font = ImageFont.truetype(str(HERE / "fonts/NotoSansSC-Bold-plates.otf"), 32)
     everything = defaultdict(list)
     total, n = int(cap.get(cv2.CAP_PROP_FRAME_COUNT)), 0
@@ -196,6 +204,7 @@ def main():
     p.add_argument("--reader", choices=["own", "easyocr"], default="own", help="easyocr is the old one (default own)")
     p.add_argument("--upscale", type=float, default=2, help="for easyocr: enlarge a plate this many times (default 2)")
     p.add_argument("--out", type=Path, default=Path("output"), help="folder for the results (default output)")
+    p.add_argument("--webm", action="store_true", help="write the video as WebM: slower, but a browser can play it")
     a = p.parse_args()
     sys.stdout.reconfigure(encoding="utf-8")  # Git Bash on Windows cannot print 宁 without this
     if a.upscale <= 0:
@@ -211,7 +220,7 @@ def main():
 
     print(f"Running on {torch.cuda.get_device_name() if torch.cuda.is_available() else 'the CPU'}")
     reader = OwnReader() if a.reader == "own" else OldReader(upscale=a.upscale)
-    out_video, out_csv = (a.out / f"{video.stem}_plates{ext}" for ext in (".mp4", ".csv"))
+    out_video, out_csv = (a.out / f"{video.stem}_plates{ext}" for ext in (".webm" if a.webm else ".mp4", ".csv"))
     start = time.time()
     tracks = process(video, out_video, out_csv, model, reader)
     print(f"Done in {time.time() - start:.0f} s")
