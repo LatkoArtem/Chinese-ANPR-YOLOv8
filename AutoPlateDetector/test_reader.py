@@ -7,7 +7,7 @@ import csv
 import json
 import random
 import subprocess
-from collections import defaultdict
+from collections import Counter, defaultdict
 
 import cv2
 import numpy as np
@@ -119,6 +119,49 @@ def test_browser_boxes_and_tracks():
     assert [f["box"] for f in got["found"]] == [[140, 60, 260, 100], [560, 124, 640, 156], [0, 60, 24, 100]]
     first = [ids[::(-1) ** n] for n, ids in enumerate(got["path"])]
     assert first == [[1, 2]] * 4 + [[2]] * 2 + [[1, 2]] + [[1, 2, 3]] * 3
+
+
+def test_browser_searches_a_large_photo_part_by_part():
+    got = javascript("""
+      const levels = anpr.closer(data.width, data.height), picture = { width: data.width, height: data.height }, [w, h] = [data.plate, data.plate / 3]
+      // Plates of this size all over the photo. Each part sees what falls into it, cut at its edges, as the detector would.
+      const missed = levels.map(parts => {
+        let lost = 0, seen = 0
+        for (let y = 0; y + h <= data.height; y += 41) for (let x = 0; x + w <= data.width; x += 37) {
+          const found = parts.flatMap(part => {
+            const [left, top, pw, ph] = part, box = [Math.max(0, x - left), Math.max(0, y - top), Math.min(pw, x + w - left), Math.min(ph, y + h - top)]
+            if (box[2] - box[0] < 4 || box[3] - box[1] < 4) return []
+            return anpr.inPlace([{ box, corners: [box[0], box[1], box[2], box[1], box[2], box[3], box[0], box[3]], text: 'a', sure: [0.9] }], part, picture)
+          })
+          const plates = anpr.once(found); seen++
+          if (plates.length !== 1 || [x, y, x + w, y + h].some((v, i) => Math.abs(plates[0].box[i] - v) > 1e-6) || plates[0].corners[4] !== plates[0].box[2]) lost++
+        }
+        return [lost, seen]
+      })
+      console.log(JSON.stringify({ missed, parts: levels.map(l => l.length), small: anpr.closer(1000, 600).length, tall: anpr.closer(900, 3200).length,
+        inside: levels.flat().every(([x, y, pw, ph]) => x >= 0 && y >= 0 && x + pw <= data.width && y + ph <= data.height && pw >= 640) }))""",
+                     {"width": 3200, "height": 2400, "plate": 150})
+    assert got["parts"] == [4, 16] and got["inside"] and got["small"] == 0 and got["tall"] == 2
+    for lost, seen in got["missed"]:
+        assert seen > 1000 and lost == 0, "every plate is whole in some part, and comes out once"
+
+
+def test_page_names_every_province_in_both_languages():
+    got = javascript("""
+      const { PROVINCES, TEXT } = await import('./text.js')
+      const keys = (a, b) => Object.keys(a).filter(k => !(k in b) || typeof a[k] !== typeof b[k])
+      console.log(JSON.stringify({ names: Object.entries(PROVINCES), odd: [...keys(TEXT.en, TEXT.uk), ...keys(TEXT.uk, TEXT.en)] }))""", 0)
+    assert "".join(k for k, _ in got["names"]) == PROVINCES and not got["odd"]
+    assert all(len(set(n[k] for _, n in got["names"])) == len(PROVINCES) for k in (0, 1))
+
+
+def test_page_opens_where_the_vote_corrects_the_network():
+    """app.js opens the example on its 35th frame with the second plate, and says that there the vote was needed."""
+    page = (DEMO / "app.js").read_text("utf-8")
+    assert "frame: 34" in page and "s.track = s.tracks[1]" in page and "example/034.webp" in (DEMO / "index.html").read_text("utf-8")
+    track = json.loads((DEMO / "example/example.json").read_text("utf-8"))["tracks"][1]
+    seen = [(s[3], s[4]) for s in track["seen"] if s[0] <= 34]
+    assert seen[-1][0] != track["drawn"] and vote(seen)[0] == track["drawn"]
 
 
 # --- Reading ----------------------------------------------------------------------------
@@ -260,3 +303,13 @@ def test_published_numbers_can_be_counted_again():
             assert abs(share - float(line[f"{name}, %"])) < 0.051 and abs(share - shown[place][reader][0]) < 0.051
             if place == "chain":
                 assert f"{float(line[f'{name}, %']):.1f}%" in readme
+    # What the README and the page say about the letters of EasyOCR that move by one place, and about photos that CCPD holds twice.
+    tab, blue = (root / "demo/accuracy.js").read_text("utf-8"), [a for a in answers if a["part"] not in ("green", "provinces")]
+    forgiven = 100 * sum(int(a["EasyOCR, moved letters forgiven"]) for a in blue) / len(blue)
+    assert f"{forgiven:.1f}% of the blue plates" in readme and f"{forgiven:.1f}% of the blue plates" in tab and f"{forgiven:.1f}%".replace(".", ",") in tab
+    times = Counter(a["sha256_of_file_name"] for a in answers)
+    assert (len(times), sum(n > 1 for n in times.values())) == (9909, 106) and "9,909 different" in readme and "106 of" in tab
+    share = lambda some: sum(int(a["new, whole chain"]) for a in some) / len(some)
+    assert abs(share({a["sha256_of_file_name"]: a for a in blue}.values()) - share(blue)) < 0.001
+    drawn = [(s[5], t["drawn"]) for t in json.loads((root / "demo/example/example.json").read_text("utf-8"))["tracks"] for s in t["seen"]]
+    assert f"{sum(old != right and old[1:-1] == right[2:] for old, right in drawn)} of {len(drawn)} readings" in readme

@@ -7,9 +7,9 @@
 
 Automatic number plate recognition (ANPR) for Chinese plates: finds each plate in a video, follows it from frame to frame, reads it on every frame and lets the frames vote. Both networks are trained on [CCPD](https://github.com/detectRecog/CCPD), a public dataset of parked cars in China: the detector, YOLOv8, on 100,000 photos, and a reader of 4 MB on plates cut out of the same photos. The tracker, ByteTrack, is ready-made.
 
-**[Try it in the browser](https://latkoartem.github.io/Chinese-ANPR-YOLOv8/)**. It opens on a drawn video and shows how sure the reader is of every character and how the votes add up. Your own photo or video is read there too, and it never leaves your computer.
+**[Try it in the browser](https://latkoartem.github.io/Chinese-ANPR-YOLOv8/)**. It opens on a drawn video, on a frame where the reader is wrong and the vote corrects it, and shows how sure the reader is of every character and how the votes add up. Your own photo or video is read there too, and it never leaves your computer.
 
-<a href="https://latkoartem.github.io/Chinese-ANPR-YOLOv8/"><img src="assets/screens/demo.webp" alt="The web page. On the left, a drawn road with two cars, their plates in boxes with the text above them, and a table with every plate and every frame of it, blue where it was read right. On the right, one plate cut out and straightened, how sure the network is of each character, and the votes of 39 frames, next to the answer of EasyOCR, which is wrong" width="100%"></a>
+<a href="https://latkoartem.github.io/Chinese-ANPR-YOLOv8/"><img src="assets/screens/demo.webp" alt="The web page. On the left, a drawn road with two cars, their plates in boxes with the text above them, and a table with every plate and every frame of it, blue where it was read right. On the right, one plate cut out and straightened. On this frame the network misread its first character, in red, and the votes of 9 frames give the right one. Below is the answer of EasyOCR, which is wrong" width="100%"></a>
 
 | **95.4%** | **3.1%** | **26 of 26** |
 |---|---|---|
@@ -56,14 +56,16 @@ The photos are from the parts of CCPD that were kept out of training, and none o
 
 - The detector misses 21 of the 8,000 blue plates and 34 of the 1,000 green ones, and these count as mistakes of both readers. Reading alone, with the box marked in CCPD, gives 94.9% and 3.9% on the blue plates, 93.8% and 11.5% on the green ones.
 - EasyOCR is a ready-made tool for any text, it was not trained for plates. It was told how many characters each plate has. The Chinese character of the province is the hardest for it. With the province left out it reads 8.6% of the blue plates, the own reader 96.3%.
+- EasyOCR often takes the right edge of a plate for one more character. This program keeps the end of the line, so then every letter moves by one place and counts as wrong: YG16KF becomes G16KFJ. If such readings are forgiven, it gets 4.6% of the blue plates instead of 3.1%. In the example of the web page this happens on 91 of 246 readings.
 - More than nine plates of ten in CCPD come from one province, 皖. On its 7,231 blue plates in the test the own reader gets 95.2%, on the 1,786 from all other provinces 98.3%. To learn the rare ones, the first characters of real plates were swapped in training and some plates were drawn from scratch.
 - Some answers in CCPD are wrong: on a few photos the name of the file says 皖 and the plate shows another province. They were left as they are and count as mistakes.
+- CCPD keeps some photos in several of its parts. The 10,017 lines of the test are 9,909 different photos, and 106 of them are counted two or three times. Counted once each, they change the share on the blue plates of the eight parts by less than a tenth of a point.
 
 All numbers: [by part](results/reader/photos.csv), [by province](results/reader/provinces.csv), and [the answer for every photo](results/reader/answers.csv), right or wrong, to count them again. The plates themselves are not written there.
 
 ## A drawn video, frame by frame
 
-Photos cannot show how frames add up, so a longer video with 26 cars is drawn by [make_demo.py](AutoPlateDetector/make_demo.py). Its plates are 56 to 204 pixels wide, and their typeface was kept out of training.
+Photos cannot show how frames add up, so a longer video with 26 cars is drawn by [make_demo.py](AutoPlateDetector/make_demo.py). Its plates are 56 to 204 pixels wide, and their typeface was kept out of training. Each car is in the picture for 50 frames, 1,300 views together. The tracker starts to follow 25 of the cars only on their second frame, so 1,275 readings are counted.
 
 | Whole plate right | Own reader | EasyOCR |
 |---|---|---|
@@ -105,6 +107,13 @@ python score.py demo_truth.csv output/demo_plates.csv
 ```
 
 `make_demo.py` draws a six-second video with four cars. `video_demo.py` writes `output/demo_plates.mp4` with the plates marked and `output/demo_plates.csv` with every reading. `score.py` compares them with the plates that were drawn.
+
+Both videos are MPEG-4, quick to write, but browsers do not play it. For a video that the web page opens, ask for WebM. Writing it takes longer. An MP4 from elsewhere has to have H.264 inside, `ffmpeg -i demo.mp4 demo.webm` converts any other.
+
+```bash
+python make_demo.py --out demo.webm
+python video_demo.py demo.mp4 --webm
+```
 
 On a laptop with an RTX 3050 the six seconds take 17 seconds, with EasyOCR they took 45. Without the graphics card they took a little over three minutes, with EasyOCR from five to thirty-four, depending on what else was running.
 
@@ -161,6 +170,7 @@ The tests need no weights of the detector: its network and EasyOCR are replaced 
 - Tibet, 藏, has no photo in the test, and Jilin 吉 20, Guangxi 桂 30, Hainan 琼 9, Qinghai 青 11, Ningxia 宁 5, Xinjiang 新 28 have few, so nothing certain can be said about them.
 - The detector has seen no green plates in training, so it misses more of them than blue ones.
 - In the browser a frame of a video takes about a third of a second on the built-in graphics of the laptop it was measured on, and 3 to 5 seconds without a graphics card, almost all of it in the detector. A video is read there at eight frames a second and for fifteen seconds at most.
+- The page shrinks a picture to 640 pixels on its longer side before the detector sees it, so small plates get lost. Of 80 set-aside photos laid on a larger grey picture, the detector found 90% of the plates that take an eighth of the longer side, 72% at a tenth and 26% at an eighteenth. When nothing is found on a photo, the page looks again part by part, and then it is 96% even at an eighteenth. A video is not searched like that, so film the car from close by.
 - The page follows plates in a simpler way than ByteTrack. Cars that overlap may swap their numbers.
 - Keeps the number of a plate only while the detector sees it. After a long gap the same car gets a new number.
 

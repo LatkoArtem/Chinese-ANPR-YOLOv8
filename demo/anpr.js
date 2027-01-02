@@ -109,6 +109,34 @@ export function boxes(output, n, { left, top, scale }, { width, height }, least 
   return kept
 }
 
+/** The detector gets every picture 640 pixels long, so a small plate on a large photo is lost. Here the photo is cut into parts that are
+ *  looked at one by one: 2 x 2, then 4 x 4, while a part still has 640 pixels of its own. Neighbours share a quarter, so that no plate is
+ *  cut in both. Each part is [left, top, width, height]. */
+export function closer(width, height) {
+  const levels = []
+  for (const n of [2, 4]) {
+    const share = 1 / (n - (n - 1) * 0.25), w = Math.ceil(width * share), h = Math.ceil(height * share)
+    if (Math.max(w, h) < SIDE) break
+    const at = (i, all, part) => Math.round(i * (all - part) / (n - 1))
+    levels.push(Array.from({ length: n * n }, (_, k) => [at(k % n, width, w), at(Math.floor(k / n), height, h), w, h]))
+  }
+  return levels
+}
+
+/** What was read in one part of the picture, moved to its place. A plate cut by an edge of the part is left to the neighbour that sees all of it. */
+export function inPlace(plates, [left, top, w, h], { width, height }) {
+  const whole = ([x1, y1, x2, y2]) => (x1 > 2 || !left) && (y1 > 2 || !top) && (x2 < w - 2 || left + w >= width) && (y2 < h - 2 || top + h >= height)
+  const move = list => list.map((v, i) => v + (i % 2 ? top : left))
+  return plates.filter(p => whole(p.box)).map(p => ({ ...p, box: move(p.box), corners: move(p.corners) }))
+}
+
+/** Two parts can see the same plate: the surer reading stays. */
+export function once(plates) {
+  const kept = [], least = p => Math.min(...p.sure)
+  for (const p of [...plates].sort((a, b) => least(b) - least(a))) if (kept.every(k => overlap(k.box, p.box) < 0.3)) kept.push(p)
+  return kept
+}
+
 /** Keeps the number of a plate from frame to frame. Simpler than ByteTrack: a plate is expected where its last two
  *  boxes point to, and the closest new box takes its number. After `patience` frames without it the number is retired. */
 export class Tracker {

@@ -1,5 +1,5 @@
-import { vote, Tracker } from './anpr.js'
-import { TEXT } from './text.js'
+import { closer, inPlace, once, vote, Tracker } from './anpr.js'
+import { TEXT, province } from './text.js'
 
 const $ = id => document.getElementById(id)
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e }
@@ -9,13 +9,17 @@ const remember = (key, value) => { try { localStorage[key] = value } catch { /* 
 const recall = key => { try { return localStorage[key] } catch { return null } }
 
 /* A session is one video, or one photo as a video of one frame:
-   { size, fps, frames, picture(i), tracks: [{ id, drawn?, seen: [{ frame, box, corners, text, sure, old?, oldVoted? }] }], frame, track } */
+   { size, fps, frames, picture(i), tracks: [{ id, drawn?, seen: [{ frame, box, corners, text, sure, old?, oldVoted? }] }], frame, track }
+   `zoom` is how many pixels of the visitor's file one pixel of the picture stands for.
+   While the visitor's own file waits for the networks its `frames` is 0: there is a picture, but nothing is read yet. */
 let example, own, tab = 'example', lang = 'en', t = TEXT.en, playing = null
 const session = () => tab === 'own' ? own : example
 
 const votes = track => { for (track.votes ??= []; track.votes.length < track.seen.length;) track.votes.push(vote(track.seen.slice(0, track.votes.length + 1))); return track.votes }
 /** The last look at the plate up to this frame: its place in `seen`, or -1 when the plate has not come yet. */
 const lookAt = (track, frame) => track.seen.findLastIndex(s => s.frame <= frame)
+/** How sure the least sure character is: by the votes of all frames so far, or on the only frame. A network is never completely sure. */
+const least = (track, at) => Math.min(...votes(track)[at].places.map(p => p[0].share), at ? 1 : Math.min(0.99, ...track.seen[0].sure))
 const wrongPlaces = (text, right) => [...right].reduce((n, c, i) => n + (text[i] !== c), 0) + Math.max(0, text.length - right.length)
 
 /** A text with the wrong characters marked. */
@@ -102,7 +106,8 @@ function buildTable(s) {
     const button = el('button', { type: 'button' }), row = el('tr', {},
       el('td', {}, button), el('td', { className: 'num' }),
       el('td', { className: 'strip-cell' }, el('div', { className: 'strip' }, svg('svg', { viewBox: `0 0 ${s.frames} 18`, preserveAspectRatio: 'none', 'aria-hidden': 'true' }, ...lanes), el('i'))),
-      el('td', { className: 'old' }))
+      el('td', { className: s.recorded ? 'last old' : 'last' }))
+    row.cells[3].dataset.name = s.recorded ? t.old : t.sure
     row.addEventListener('click', e => {
       const lane = e.target.closest('.strip')?.getBoundingClientRect()
       s.track = track
@@ -117,87 +122,118 @@ function buildTable(s) {
   const note = (kind, text) => el('span', {}, key(kind), text)
   $('legend').replaceChildren(...s.recorded ? [note('right', t.legendRight), note('wrong', t.legendWrong), el('span', { textContent: t.legendRows })]
     : [note('sure', t.legendSure), note('half', t.legendHalf), note('low', t.legendLow)])
-  for (const e of document.querySelectorAll('#tracks .old')) e.hidden = !s.recorded
-  $('tracks').parentElement.classList.toggle('photo', s.frames === 1)
+  $('col-plate').textContent = s.frames === 1 ? t.colPlatePhoto : t.colPlate
+  $('col-last').textContent = s.recorded ? t.colOld : t.colSure
+  const n = s.frames, ticks = n > 3 ? [1, Math.round(n / 3), Math.round(2 * n / 3), n] : []
+  $('ticks').replaceChildren(...ticks.map(k => Object.assign(el('span', { textContent: k }), { style: `left:${(k - 0.5) / n * 100}%` })))
 }
 
 function updateTable(s) {
   for (const track of s.tracks) {
-    const at = lookAt(track, s.frame), { row, button } = track.row, old = at < 0 ? '' : track.seen[at].oldVoted ?? ''
+    const at = lookAt(track, s.frame), { row, button } = track.row, sure = at < 0 ? 1 : least(track, at)
     button.replaceChildren(...at < 0 ? [el('span', { className: 'later', textContent: t.later(track.seen[0].frame + 1) })] : marked(votes(track)[at].text, track.drawn))
     button.setAttribute('aria-pressed', track === s.track)
     row.className = track === s.track ? 'picked' : ''
     row.cells[1].textContent = at + 1
     row.querySelector('.strip i').style.left = `${(s.frame + 0.5) / s.frames * 100}%`
-    row.cells[3].replaceChildren(...marked(old, track.drawn))
+    row.cells[3].replaceChildren(...at < 0 ? [] : track.drawn ? marked(track.seen[at].oldVoted, track.drawn)
+      : sure < 0.6 ? [sign(false), el('b', { textContent: percent(sure) })] : [percent(sure)])
   }
 }
 
 // ------------------------------------------------------------------------------------------- the picked plate
-const cell = (char, share, low = 0.6) => {
-  const td = el('td', {}, el('b', { textContent: char }))
+const cell = (char, share, right, low = 0.6) => {
+  const td = el('td', {}, el('b', {}, ...right ? marked1(char, right) : [char]))
   if (share !== undefined) td.append(el('span', { className: 'level' }, Object.assign(el('i', { className: share < low ? 'low' : '' }), { style: `width:${share * 100}%` })), el('small', { textContent: percent(share) }))
   return td
 }
+const marked1 = (char, right) => char ? marked(char, right) : [el('span', { className: 'miss', textContent: '–' })]
+const sign = ok => svg('svg', { viewBox: '0 0 20 20', class: ok ? 'ok' : 'no', 'aria-hidden': 'true' }, svg('path', { d: ICON[ok ? 'ok' : 'no'] }))
 const ICON = { ok: 'M10 1a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM8.7 13.6 5 9.9l1-1 2.7 2.7L14 6.300l1 1z', no: 'M10 1a9 9 0 1 0 0 18 9 9 0 0 0 0-18zm3.500 11.500-1 1L10 11l-2.500 2.500-1-1L9 10 6.500 7.500l1-1L10 9l2.500-2.500 1 1L11 10z' }
 
 function updatePanel(s) {
   const track = s.track, at = track ? lookAt(track, s.frame) : -1, look = track?.seen[at]
   $('panel').hidden = !track
   if (!track) return
-  $('panel-title').textContent = t.plate(track.id)
-  const now = look?.frame === s.frame
-  $('panel-sub').textContent = !look ? t.later(track.seen[0].frame + 1) : now ? s.frames === 1 ? t.onPhoto(look.box.map(Math.round)) : t.onFrame(s.frame + 1, look.box.map(Math.round)) : t.gone(s.frame + 1, look.frame + 1)
+  const now = look?.frame === s.frame, wide = look && Math.round((look.box[2] - look.box[0]) * (s.zoom ?? 1)), voted = look && votes(track)[at]
+  $('panel-title').textContent = t.plate(track.id, look ? province(voted.text[0], lang) : '')
+  $('panel-sub').textContent = !look ? t.later(track.seen[0].frame + 1) : now ? s.frames === 1 ? t.onPhoto(wide) : t.onFrame(s.frame + 1, wide) : t.gone(s.frame + 1, look.frame + 1)
   $('cut').setAttribute('aria-label', now ? t.cutLabel(look.text) : '—')
   $('flat').setAttribute('aria-label', now ? t.flatLabel(look.text) : '—')
+  $('copy').hidden = !look
   const body = $('places').tBodies[0], verdict = $('verdict')
   if (!look) { body.replaceChildren(); verdict.replaceChildren(); return }
-  const voted = votes(track)[at], n = Math.max(look.text.length, voted.text.length, track.drawn?.length ?? 0), places = [...Array(n).keys()]
+  const right = track.drawn, n = Math.max(look.text.length, voted.text.length, right?.length ?? 0), places = [...Array(n).keys()]
   const head = (title, sub) => el('th', { scope: 'row' }, title, ...sub ? [el('small', { textContent: sub })] : [])
+  // After the plate has left, the row shows its last frame and says which one.
+  const title = now ? s.frames === 1 ? t.rowPhoto : t.rowFrame : t.rowGone(look.frame + 1)
   const rows = [
-    el('tr', {}, head(s.frames === 1 ? t.rowPhoto : t.rowFrame, t.rowFrameSub), ...places.map(i => cell(look.text[i] ?? '', Math.min(0.99, look.sure[i])))),  // a network is never completely sure
-    ...s.frames > 1 ? [el('tr', { className: 'won' }, head(t.rowVote(at + 1), t.rowVoteSub), ...places.map(i => cell(voted.text[i] ?? '', voted.places[i][0].share)))] : [],
+    el('tr', {}, head(title, t.rowFrameSub), ...places.map(i => cell(look.text[i] ?? '', Math.min(0.99, look.sure[i]), right?.[i]))),  // a network is never completely sure
+    ...s.frames > 1 ? [el('tr', { className: 'won' }, head(t.rowVote(at + 1), t.rowVoteSub), ...places.map(i => cell(voted.text[i] ?? '', voted.places[i][0].share, right?.[i]))),
+      // Always there, even empty, so that the rows below do not jump while the video plays.
+      el('tr', { className: 'plain' }, head(t.rowNext), ...places.map(i => {
+        const second = voted.places[i][1]?.share >= 0.005 ? voted.places[i][1] : null
+        return el('td', {}, el('b', { textContent: second?.char ?? '' }), el('small', { textContent: second ? percent(second.share) : '\u00a0' }))
+      }))] : [],
   ]
-  const second = voted.places.map(p => p[1]?.share >= 0.005 ? p[1] : null)
-  if (second.slice(0, n).some(Boolean)) rows.push(el('tr', { className: 'plain' }, head(t.rowNext), ...places.map(i => {
-    const td = el('td', {}, el('b', { textContent: second[i] ? second[i].char : '' }))
-    if (second[i]) td.append(el('small', { textContent: percent(second[i].share) }))
-    return td
-  })))
-  if (look.old !== undefined) rows.push(el('tr', { className: 'plain' }, head(t.rowOld, t.rowOldSub), ...places.map(i => el('td', {}, el('b', {}, ...marked1(look.old[i], track.drawn[i]))))),
-    el('tr', { className: 'plain' }, head(t.rowDrawn, t.rowDrawnSub), ...places.map(i => cell(track.drawn[i]))))
+  if (right) rows.push(el('tr', { className: 'plain' }, head(t.rowOld, title.toLowerCase()), ...places.map(i => el('td', {}, el('b', {}, ...marked1(look.old[i], right[i]))))),
+    el('tr', { className: 'plain' }, head(t.rowDrawn, t.rowDrawnSub), ...places.map(i => cell(right[i]))))
   $('places').style.setProperty('--n', n)
   body.replaceChildren(...rows)
-  const say = (ok, text) => verdict.replaceChildren(svg('svg', { viewBox: '0 0 20 20', class: ok ? 'ok' : 'no', 'aria-hidden': 'true' }, svg('path', { d: ICON[ok ? 'ok' : 'no'] })), el('span', { textContent: text }))
-  if (track.drawn) {
-    const bad = wrongPlaces(voted.text, track.drawn)
-    say(!bad, `${bad ? t.wrong(bad) : t.right} ${look.old === track.drawn ? t.oldRight : t.oldWrong}`)
+  const say = (ok, text) => el('p', {}, sign(ok), el('span', { textContent: text }))
+  if (right) {
+    const bad = wrongPlaces(voted.text, right), slip = now && wrongPlaces(look.text, right), moved = look.old !== right && look.old.slice(1, -1) === right.slice(2)
+    verdict.replaceChildren(say(!bad, bad ? t.wrong(bad) : slip ? t.slip(slip) : t.right), ...now ? [say(look.old === right, look.old === right ? t.oldRight : moved ? t.oldMoved : t.oldWrong)] : [])
   } else {
-    const least = Math.min(...voted.places.map(p => p[0].share), at ? 1 : Math.min(0.99, ...look.sure))
-    const photo = s.frames === 1
-    say(least >= 0.6, least >= 0.6 ? (photo ? t.surePhoto : t.sure)(percent(least)) : photo ? t.unsurePhoto : t.unsure)
+    const sure = least(track, at), photo = s.frames === 1
+    verdict.replaceChildren(say(sure >= 0.6, sure >= 0.6 ? (photo ? t.surePhoto : t.sureVote)(percent(sure)) : photo ? t.unsurePhoto : t.unsure))
   }
 }
-const marked1 = (char, right) => char === undefined ? [el('span', { className: 'miss', textContent: '–' })] : marked(char, right)
+
+/** Puts a text on the clipboard and says so on the button for a moment. */
+function copy(button, text) {
+  const say = key => { $('copied').textContent = t[key]; button.classList.toggle('done', key === 'copied'); if (button.id === 'copy') button.title = t[key]; else button.textContent = t[key] }
+  Promise.resolve(navigator.clipboard?.writeText(text) ?? Promise.reject()).then(() => say('copied'), () => say('notCopied'))
+  clearTimeout(button.later)
+  button.later = setTimeout(() => { $('copied').textContent = ''; button.classList.remove('done'); button.id === 'copy' ? button.title = t.copy : button.textContent = t.copyAll }, 1600)
+}
 
 // ------------------------------------------------------------------------------------------- all together
+let networksReady = false
 function draw() {
-  const s = session()
-  $('transport').hidden = !s; $('tracks').parentElement.hidden = !s?.tracks.length; $('drop').hidden = !!s || !$('busy').hidden && tab === 'own'
-  $('viewer').classList.toggle('empty', !s?.track); $('panel').hidden = !s?.track; $('marks').toggleAttribute('hidden', !s); $('picture').hidden = !s
+  const s = session(), waiting = tab === 'example' && !s && !notices.example
+  $('transport').hidden = tab === 'own' && (s?.frames ?? 0) < 2; $('tracks').closest('.tracks').hidden = !s?.tracks.length; $('drop').hidden = !!s || tab !== 'own'
+  // The column of the panel is kept free while a file is being read, so that the picture does not move when the first plate comes.
+  for (const [name, on] of Object.entries({ empty: tab === 'own' && !s?.track && !(s && work), photo: s?.frames === 1, own: tab === 'own' })) $('viewer').classList.toggle(name, on)
+  $('panel').hidden = !s?.track; $('marks').toggleAttribute('hidden', !s); $('picture').hidden = !s; $('waiting').hidden = !waiting
+  for (const id of ['back', 'play', 'next', 'seek']) $(id).disabled = !s
   if (!s || tab === 'accuracy') return
+  $('frame').style.setProperty('--ratio', s.size[0] / s.size[1])
   if ($('tracks').shown !== s || s.changed) { buildTable(s); $('tracks').shown = s; s.changed = false }
-  const seek = $('seek'), alone = s.frames < 2
-  seek.max = s.frames - 1; seek.value = s.frame; seek.style.setProperty('--at', `${alone ? 100 : s.frame / (s.frames - 1) * 100}%`)
-  for (const id of ['back', 'play', 'next', 'seek', 'where']) $(id).hidden = alone
+  const seek = $('seek')
+  seek.max = s.frames - 1; seek.value = s.frame; seek.style.setProperty('--at', `${s.frame / (s.frames - 1) * 100}%`)
   $('where').textContent = `${s.frame + 1} / ${s.frames}`
   seek.setAttribute('aria-valuetext', t.where(s.frame + 1, s.frames))
   $('back').disabled = s.frame === 0; $('next').disabled = s.frame === s.frames - 1
-  $('live').hidden = !s.recorded; $('another').hidden = s.recorded
+  $('live').hidden = !s.recorded; $('another').hidden = s.recorded; $('copy-all').hidden = s.recorded || s.tracks.length < 2
+  $('live').textContent = networksReady ? t.live : t.liveFirst
   $('recorded').textContent = s.recorded ? t.recorded : s.time ? t.ownNote(...s.time) : ''
   const on = s.tracks.filter(k => k.seen[lookAt(k, s.frame)]?.frame === s.frame)
   $('picture').setAttribute('aria-label', t.picture(s.frame + 1, on.map(k => votes(k)[lookAt(k, s.frame)].text)))
   updateTable(s); updatePanel(s); drawMarks(s); drawPicture(s)
+}
+
+/** One message for a tab: what happened, and the buttons that help. Kept by its name, so that it follows the language. */
+const notices = {}, ACTIONS = { another: () => $('file').click(), again: () => read(lastFile), retry: () => tab === 'own' ? read(lastFile) : tab === 'example' ? openExample() : openAccuracy() }
+function notice(where, key, { calm = false, actions = [], args = [] } = {}) { notices[where] = key && { key, calm, actions, args }; drawNotice(); if (key && where === tab) $('notice').scrollIntoView({ block: 'nearest' }) }
+function drawNotice() {
+  const n = notices[tab], box = $('notice')
+  box.hidden = !n
+  if (!n) { $('notice-text').textContent = ''; return }
+  const text = typeof t[n.key] === 'function' ? t[n.key](...n.args) : t[n.key]
+  box.classList.toggle('calm', n.calm)
+  if ($('notice-text').textContent !== text) $('notice-text').textContent = text
+  $('notice-actions').replaceChildren(...n.actions.map(name => { const b = el('button', { type: 'button', className: 'ghost', textContent: t[name] }); b.addEventListener('click', ACTIONS[name]); return b }))
 }
 
 /** When the picked plate has left, the panel goes on with one that is on the frame. */
@@ -215,16 +251,29 @@ function play() {
   playing = setInterval(() => session().frame < session().frames - 1 ? go(session().frame + 1) : pause(), 1000 / Math.min(12, s.fps))
 }
 
-function show(name, focus) {
+const TABS = ['example', 'own', 'accuracy'], tabOf = hash => TABS.includes(hash.slice(1)) ? hash.slice(1) : 'example'
+/** `past`: the browser's own "back" has already changed the address. */
+function show(name, { focus = false, past = false } = {}) {
   pause()
+  if (name !== tab) {
+    if (!past) history.pushState(null, '', name === 'example' ? location.pathname + location.search : `#${name}`)
+    scrollTo(0, 0)
+  }
   tab = name
   for (const b of document.querySelectorAll('[data-tab]')) { const on = b.dataset.tab === tab; b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; if (on && focus) b.focus() }
   $('viewer').hidden = tab === 'accuracy'; $('accuracy').hidden = tab !== 'accuracy'
   $('viewer').setAttribute('aria-labelledby', `tab-${tab === 'own' ? 'own' : 'example'}`)
-  $('busy').hidden = tab !== 'own' || !work; $('notice').hidden = tab !== 'own' || !$('notice-text').textContent
-  if (tab === 'accuracy') import('./accuracy.js').then(m => m.show($('accuracy'), lang))
-  history.replaceState(null, '', tab === 'example' ? location.pathname : `#${tab}`)
+  $('busy').hidden = tab !== 'own' || !work || work.stopped
+  drawNotice()
+  if (tab === 'accuracy') openAccuracy()
   draw()
+}
+
+async function openAccuracy() {
+  notice('accuracy', null)
+  const root = $('accuracy')
+  if (!root.childElementCount) root.replaceChildren(el('p', { textContent: t.loadingAccuracy }))
+  try { await (await import('./accuracy.js')).show(root, lang) } catch { root.replaceChildren(); notice('accuracy', 'noAccuracy', { actions: ['retry'] }) }
 }
 
 function speak(code) {
@@ -232,7 +281,7 @@ function speak(code) {
   document.documentElement.lang = lang; document.title = t.page
   for (const e of document.querySelectorAll('[data-t]')) e.textContent = t[e.dataset.t]
   for (const e of document.querySelectorAll('[data-label]')) { e.setAttribute('aria-label', t[e.dataset.label]); if (/BUTTON|^A$/.test(e.tagName)) e.title = t[e.dataset.label] }
-  $('facts').replaceChildren(...t.facts.map(f => el('li', { textContent: f })))
+  $('facts').replaceChildren(...t.facts.map(([what, how]) => el('div', {}, el('dt', { textContent: what }), el('dd', { textContent: how }))))
   for (const b of document.querySelectorAll('[data-lang]')) b.setAttribute('aria-pressed', b.dataset.lang === lang)
   for (const s of [example, own]) if (s) s.changed = true
 }
@@ -251,21 +300,28 @@ function gallery(url, frames, ahead = 8) {
   }
 }
 
+const frameOfExample = i => `example/${String(i).padStart(3, '0')}.webp`
+/** Opens where the vote is needed: on frame 35 the network takes the first character of plate 2 for another one. */
 async function loadExample() {
   const data = await (await fetch('example/example.json')).json()
-  const s = { ...data, recorded: true, frame: 64, picture: gallery(i => `example/${String(i).padStart(3, '0')}.webp`, data.frames) }
+  const s = { ...data, recorded: true, frame: 34, picture: gallery(frameOfExample, data.frames) }
   s.tracks = data.tracks.map(k => ({ ...k, seen: k.seen.map(([frame, box, corners, text, sure, old, oldVoted]) => ({ frame, box, corners, text, sure, old, oldVoted })) }))
-  follow(s)
+  s.track = s.tracks[1]
   return s
+}
+async function openExample() {
+  notice('example', null); if (tab === 'example') draw()
+  try { example = await loadExample() } catch { notice('example', 'noExample', { actions: ['retry'] }) }
+  if (tab === 'example') draw()
 }
 
 // ------------------------------------------------------------------------------------------- the visitor's own file
-let worker, work = null, calls = 0
+let worker, work = null, calls = 0, lastFile
 function ask(picture, tell) {
   if (!worker) worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' })
   const id = ++calls
   return new Promise((done, fail) => {
-    worker.onerror = e => { worker = null; fail(new Error(e.message || 'worker')) }
+    worker.onerror = e => fail(new Error(e.message || 'worker'))
     worker.onmessage = ({ data }) => {
       if (data.type === 'loading') tell(data)
       else if (data.id === id) data.type === 'done' ? done(data) : fail(new Error(data.message))
@@ -274,74 +330,99 @@ function ask(picture, tell) {
   })
 }
 
-/** A stopped reading may still get news from the worker, they must not open the panel again. */
+/** A stopped reading may still get news from the worker, they must not open the progress again. */
 function busy(text, share) {
   if (!work || work.stopped) return
-  $('busy-text').textContent = text; $('busy-bar').style.width = `${share * 100}%`; $('busy').hidden = tab !== 'own'; $('drop').hidden = true
+  $('busy-text').textContent = text; $('busy-bar').style.width = `${share * 100}%`; $('busy').hidden = tab !== 'own'
 }
-function tell({ what, share }) { busy(what === 'start' ? t.loading.start : t.loading[what](Math.round(share * (what === 'detector' ? 26 : 4))), share) }
-function notice(text) { $('notice-text').textContent = text; $('notice').hidden = !text || tab !== 'own' }
+/** The reader, 4 MB, comes first and the detector, 26 MB, after it. */
+function tell({ what, share }) { const mb = what === 'reader' ? share * 4 : 4 + share * 26; busy(what === 'start' ? t.starting : t.loading(Math.round(mb)), mb / 30) }
 
 /** The frames of a file, one after another: a photo is one frame, a video gives eight a second, at most fifteen seconds of it. */
 async function* framesOf(file) {
-  const most = 1600, fit = (w, h) => { const k = Math.min(1, most / Math.max(w, h)); return [Math.round(w * k), Math.round(h * k)] }
+  const fit = (w, h, most) => { const k = Math.min(1, most / Math.max(w, h)); return [Math.round(w * k), Math.round(h * k)] }
   if (!file.type.startsWith('video/')) {
-    const picture = await createImageBitmap(file), [w, h] = fit(picture.width, picture.height)
-    yield { size: [w, h], fps: 1, count: 1, source: picture }
+    const picture = await createImageBitmap(file)
+    yield { size: fit(picture.width, picture.height, 3200), full: picture.width, fps: 1, count: 1, source: picture }  // large, because small plates are searched on it part by part
     return
   }
   const video = Object.assign(document.createElement('video'), { muted: true, playsInline: true, preload: 'auto', src: URL.createObjectURL(file) })
   try {
     await new Promise((ok, no) => { video.onloadeddata = ok; video.onerror = () => no(new Error('video')) })
-    const fps = 8, count = Math.max(1, Math.floor(Math.min(15, video.duration || 0) * fps)), size = fit(video.videoWidth, video.videoHeight)
+    const fps = 8, count = Math.max(1, Math.floor(Math.min(15, video.duration || 0) * fps)), size = fit(video.videoWidth, video.videoHeight, 1600)
     for (let i = 0; i < count; i++) {
       await new Promise((ok, no) => { video.onseeked = ok; video.onerror = () => no(new Error('video')); video.currentTime = (i + 0.5) / fps })
-      yield { size, fps, count, source: video }
+      yield { size, full: video.videoWidth, fps, count, source: video }
     }
   } finally { URL.revokeObjectURL(video.src) }
 }
 
+/** The plates of one frame. On a photo where nothing is seen at once the parts of it are searched, smaller and smaller. */
+async function platesOn(canvas, photo, mine) {
+  const first = await ask(await createImageBitmap(canvas), tell)
+  networksReady = true
+  for (const parts of photo && !first.plates.length ? closer(canvas.width, canvas.height) : []) {
+    for (const [i, part] of parts.entries()) {
+      if (mine.stopped) return first
+      busy(t.closer(i + 1, parts.length), i / parts.length)
+      const answer = await ask(await createImageBitmap(canvas, ...part), tell)
+      first.plates.push(...inPlace(answer.plates, part, canvas)); first.detectMs += answer.detectMs; first.readMs += answer.readMs
+    }
+    if (first.plates.length) break
+  }
+  return { ...first, plates: once(first.plates) }
+}
+
+/** Reads a file, or an address of a picture of the example. */
 async function read(file) {
   if (work) work.stopped = true
   for (const url of own?.urls ?? []) URL.revokeObjectURL(url)
   const mine = work = { stopped: false }, tracker = new Tracker(), byId = new Map(), urls = []
-  own = null; notice(''); show('own'); busy(t.reading(1, 1), 0)
+  own = null; lastFile = file; notice('own', null); show('own'); scrollTo(0, 0); busy(t.reading(1, 1), 0)
   const canvas = document.createElement('canvas'), pen = canvas.getContext('2d')
-  let i = 0, opened = false, detect = 0, reading = 0
+  let i = 0, total = 0, opened = false, detect = 0, reading = 0
   try {
-    for await (const { size, fps, count, source } of framesOf(file)) {
+    for await (const { size, full, fps, count, source } of framesOf(typeof file === 'string' ? await (await fetch(file)).blob() : file)) {
       if (mine.stopped) break
-      opened = true;
+      opened = true; total = count;
       [canvas.width, canvas.height] = size
       pen.drawImage(source, 0, 0, ...size)
-      const blob = new Promise(ok => canvas.toBlob(ok, 'image/jpeg', 0.9)), bitmap = await createImageBitmap(canvas)
+      // The picture is on the screen at once, the networks may still be on their way.
+      if (!i) { own = { size, zoom: full / size[0], fps, frames: 0, frame: 0, tracks: [], urls, picture: async () => canvas }; if (tab === 'own') draw() }
+      const blob = count > 1 && new Promise(ok => canvas.toBlob(ok, 'image/jpeg', 0.9))
       busy(t.reading(i + 1, count), i / count)
-      const answer = await ask(bitmap, tell)
+      const answer = await platesOn(canvas, count === 1, mine)
       if (work !== mine) return
-      urls.push(URL.createObjectURL(await blob))
-      own ??= { size, fps, frames: 0, frame: 0, tracks: [], urls, picture: null }
+      if (mine.stopped && count === 1) break
+      if (blob) urls.push(URL.createObjectURL(await blob))
       const ids = tracker.update(answer.plates.map(p => p.box))
       answer.plates.forEach((p, k) => {
         if (!byId.has(ids[k])) { const track = { id: byId.size + 1, seen: [] }; byId.set(ids[k], track); own.tracks.push(track) }
         byId.get(ids[k]).seen.push({ frame: i, box: p.box, corners: p.corners, text: p.text, sure: p.sure })
       })
       if (i || count === 1) { detect += answer.detectMs; reading += answer.readMs }  // the first frame also warms the networks up
-      const n = Math.max(1, count === 1 ? 1 : i)
-      Object.assign(own, { frames: i + 1, frame: i, changed: true, picture: gallery(k => urls[k], i + 1, 2), time: [Math.round(detect / n), Math.round(reading / n), answer.device === 'webgpu'] })
-      follow(own)
+      const n = Math.max(1, count === 1 ? 1 : i), last = own.frame >= own.frames - 1
+      Object.assign(own, { frames: i + 1, changed: true, time: [Math.round(detect / n), Math.round(reading / n), answer.device === 'webgpu'] })
+      if (blob) own.picture = gallery(k => urls[k], i + 1, 2)
+      if (last) { own.frame = i; follow(own) }  // somebody who went back to look at an earlier frame stays there
       if (tab === 'own') { busy(t.reading(i + 1, count), (i + 1) / count); draw() }
       i++
     }
-    if (own) {
+    if (!own?.frames) own = null  // stopped before anything was read
+    else {
       // A plate seen once on a long video is most often a mistake of the detector.
       if (own.frames > 4) own.tracks = own.tracks.filter(k => k.seen.length > 1)
       if (!own.tracks.includes(own.track)) own.track = own.tracks[0]
       own.changed = true
-      if (!own.tracks.length) notice(t.none)
+      if (i < total) notice('own', 'stopped', { calm: true, args: [i, total], actions: own.track ? ['again'] : ['again', 'another'] })
+      else if (!own.track) notice('own', total > 1 ? 'noneVideo' : 'none', { calm: true, actions: ['another'] })
     }
   } catch (error) {
     if (work !== mine) return
-    notice(!opened ? t.noFile : /HTTP|fetch|load/i.test(error.message) ? t.noNetwork : t.failed + error.message)
+    const network = /HTTP|fetch|load|worker/i.test(error.message)
+    if (network) { worker?.terminate(); worker = null }  // the next try starts afresh
+    if (!own?.frames) own = null
+    notice('own', network ? 'noNetwork' : opened ? 'failed' : 'noFile', { args: [error.message], actions: network || opened ? ['retry'] : [] })
   }
   if (work === mine) { work = null; $('busy').hidden = true; if (tab === 'own') draw() }
 }
@@ -349,21 +430,24 @@ async function read(file) {
 // ------------------------------------------------------------------------------------------- buttons
 for (const b of document.querySelectorAll('[data-tab]')) b.addEventListener('click', () => show(b.dataset.tab))
 document.querySelector('.tabs').addEventListener('keydown', e => {
-  const names = ['example', 'own', 'accuracy'], to = { ArrowRight: 1, ArrowLeft: -1 }[e.key]
-  if (to) { e.preventDefault(); show(names[(names.indexOf(tab) + to + 3) % 3], true) }
+  const to = { ArrowRight: 1, ArrowLeft: -1 }[e.key]
+  if (to) { e.preventDefault(); show(TABS[(TABS.indexOf(tab) + to + 3) % 3], { focus: true }) }
 })
+addEventListener('popstate', () => show(tabOf(location.hash), { past: true }))
 for (const b of document.querySelectorAll('[data-lang]')) b.addEventListener('click', () => { speak(b.dataset.lang); remember('lang', lang); show(tab) })
 $('theme').addEventListener('click', () => { const root = document.documentElement; remember('theme', root.dataset.theme = root.dataset.theme === 'dark' ? 'light' : 'dark') })
 $('back').addEventListener('click', () => { pause(); go(session().frame - 1) })
 $('next').addEventListener('click', () => { pause(); go(session().frame + 1) })
 $('play').addEventListener('click', play)
 $('seek').addEventListener('input', e => { pause(); go(+e.target.value) })
-for (const id of ['choose', 'another', 'notice-again']) $(id).addEventListener('click', () => $('file').click())
+for (const id of ['choose', 'another']) $(id).addEventListener('click', ACTIONS.another)
 $('file').addEventListener('change', e => { const [file] = e.target.files; e.target.value = ''; if (file) read(file) })
-const takeFrame = async frame => read(await (await fetch(`example/${String(frame).padStart(3, '0')}.webp`)).blob())
-$('take').addEventListener('click', () => takeFrame(64))
-$('live').addEventListener('click', () => takeFrame(example.frame))
-$('stop').addEventListener('click', () => { if (work) { work.stopped = true; $('busy').hidden = true; if (!own) { work = null; draw() } } })
+$('take').addEventListener('click', () => read(frameOfExample(64)))
+$('live').addEventListener('click', () => read(frameOfExample(example.frame)))
+const voted = track => votes(track)[Math.max(0, lookAt(track, session().frame))].text
+$('copy').addEventListener('click', () => copy($('copy'), voted(session().track)))
+$('copy-all').addEventListener('click', () => copy($('copy-all'), own.tracks.map(k => votes(k).at(-1).text).join('\n')))
+$('stop').addEventListener('click', () => { if (work) { work.stopped = true; $('busy').hidden = true; if (!own?.frames) { own = null; work = null; draw() } } })
 const stage = $('frame'), dragged = e => { if (tab !== 'accuracy') { e.preventDefault(); if (tab === 'own') $('drop').classList.toggle('over', e.type === 'dragover') } }
 for (const name of ['dragover', 'dragleave']) stage.addEventListener(name, dragged)
 stage.addEventListener('drop', e => { dragged(e); const [file] = e.dataTransfer.files; if (file) read(file) })
@@ -371,5 +455,5 @@ new ResizeObserver(() => { const s = session(); if (s && tab !== 'accuracy') dra
 
 // ------------------------------------------------------------------------------------------- start
 speak(recall('lang') || (navigator.language?.startsWith('uk') ? 'uk' : 'en'))
-example = await loadExample()
-show({ '#own': 'own', '#accuracy': 'accuracy' }[location.hash] ?? 'example')
+show(tabOf(location.hash), { past: true })
+await openExample()

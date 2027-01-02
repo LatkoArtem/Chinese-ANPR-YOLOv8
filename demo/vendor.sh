@@ -1,5 +1,5 @@
 #!/bin/bash
-# Puts next to the page what is not in git: onnxruntime-web and the two networks.
+# Puts next to the page what is not in git there: onnxruntime-web, the two networks and the picture for links to the page.
 #   bash demo/vendor.sh                    the detector is taken from the release
 #   DETECTOR=detector.onnx bash demo/vendor.sh     or from a file made by AutoPlateDetector/shrink.py
 set -euo pipefail
@@ -18,6 +18,7 @@ if [ ! -f ort/ort-wasm-simd-threaded.wasm ]; then
   rm ort/package.tgz
 fi
 cp ../AutoPlateDetector/{reader.onnx,WEIGHTS.txt,AGPL-3.0.txt} models/
+cp ../assets/social.jpg .
 if [ -n "${DETECTOR:-}" ]; then cp "$DETECTOR" models/detector.onnx
 elif [ ! -f models/detector.onnx ]; then
   if curl -fsSL --retry 3 "$RELEASE" -o models/detector.onnx; then
