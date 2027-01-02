@@ -1,4 +1,4 @@
-import { closer, inPlace, once, vote, Tracker } from './anpr.js'
+import { closer, gallery, inPlace, partByPart, vote, Tracker } from './anpr.js'
 import { TEXT, province } from './text.js'
 
 const $ = id => document.getElementById(id)
@@ -10,6 +10,7 @@ const recall = key => { try { return localStorage[key] } catch { return null } }
 
 /* A session is one video, or one photo as a video of one frame:
    { size, fps, frames, picture(i), tracks: [{ id, drawn?, seen: [{ frame, box, corners, text, sure, old?, oldVoted? }] }], frame, track }
+   `lost`: the picture of this frame did not come. `left`: the parts of a photo that were not searched for smaller plates.
    `zoom` is how many pixels of the visitor's file one pixel of the picture stands for.
    While the visitor's own file waits for the networks its `frames` is 0: there is a picture, but nothing is read yet. */
 let example, own, tab = 'example', lang = 'en', t = TEXT.en, playing = null
@@ -35,10 +36,16 @@ for (const id of ['picture', 'cut', 'flat']) $(id).getContext('2d', { willReadFr
 let shown = 0
 async function drawPicture(s) {
   const turn = ++shown, image = await s.picture(s.frame).catch(() => null)
-  if (turn !== shown || !image) return
+  if (turn !== shown || s !== session()) return  // the visitor is already at another frame or tab
+  s.lost = !image
   const canvas = $('picture')
-  if (canvas.width !== s.size[0] || canvas.height !== s.size[1]) [canvas.width, canvas.height] = s.size
-  canvas.getContext('2d').drawImage(image, 0, 0, ...s.size)
+  canvas.hidden = s.lost; $('marks').toggleAttribute('hidden', s.lost)
+  if (s === example && s.lost !== !!notices.example) { if (s.lost) pause(); notice('example', s.lost ? 'noPicture' : null, { actions: ['retry'] }) }
+  if (image) {
+    if (canvas.width !== s.size[0] || canvas.height !== s.size[1]) [canvas.width, canvas.height] = s.size
+    canvas.getContext('2d').drawImage(image, 0, 0, ...s.size)
+    drawMarks(s)
+  }
   drawCuts(s)
 }
 
@@ -46,7 +53,8 @@ function drawMarks(s) {
   const marks = $('marks'), [w, h] = s.size, frame = $('frame').getBoundingClientRect()
   marks.setAttribute('viewBox', `0 0 ${w} ${h}`)
   const unit = Math.max(w / frame.width, h / frame.height), size = 14 * unit
-  marks.replaceChildren(...s.tracks.flatMap(track => {
+  // The picked plate comes last, so that no other label covers it.
+  marks.replaceChildren(...[...s.tracks].sort((a, b) => (a === s.track) - (b === s.track)).flatMap(track => {
     const at = lookAt(track, s.frame), look = track.seen[at]
     if (look?.frame !== s.frame) return []
     const text = votes(track)[at].text, points = look.corners.join(' '), wide = (text.length * 0.62 + 1.5) * size
@@ -63,7 +71,7 @@ function drawMarks(s) {
 function drawCuts(s) {
   const at = s.track ? lookAt(s.track, s.frame) : -1, look = s.track?.seen[at], source = $('picture').getContext('2d')
   for (const id of ['cut', 'flat']) $(id).getContext('2d').clearRect(0, 0, 320, 104)
-  if (look?.frame !== s.frame) return
+  if (s.lost || look?.frame !== s.frame) return
   const [w, h] = s.size, [x1, y1, x2, y2] = look.box, dx = (x2 - x1) * 0.06, dy = (y2 - y1) * 0.06
   const left = Math.max(0, Math.floor(x1 - dx)), top = Math.max(0, Math.floor(y1 - dy)), width = Math.min(w, Math.ceil(x2 + dx)) - left, height = Math.min(h, Math.ceil(y2 + dy)) - top
   if (width < 2 || height < 2) return
@@ -120,7 +128,10 @@ function buildTable(s) {
   }))
   const key = kind => svg('svg', { viewBox: '0 0 14 8', 'aria-hidden': 'true' }, svg('rect', { width: 14, height: 8, class: `s-${kind}` }))
   const note = (kind, text) => el('span', {}, key(kind), text)
-  $('legend').replaceChildren(...s.recorded ? [note('right', t.legendRight), note('wrong', t.legendWrong), el('span', { textContent: t.legendRows })]
+  const smaller = el('button', { type: 'button', className: 'ghost', textContent: t.smaller })
+  smaller.setAttribute('aria-describedby', 'not-searched')
+  smaller.addEventListener('click', searchSmaller)
+  $('legend').replaceChildren(...s.frames === 1 ? [el('span', { id: 'not-searched', textContent: t.notSearched }), smaller] : s.recorded ? [note('right', t.legendRight), note('wrong', t.legendWrong), el('span', { textContent: t.legendRows })]
     : [note('sure', t.legendSure), note('half', t.legendHalf), note('low', t.legendLow)])
   $('col-plate').textContent = s.frames === 1 ? t.colPlatePhoto : t.colPlate
   $('col-last').textContent = s.recorded ? t.colOld : t.colSure
@@ -201,11 +212,11 @@ function copy(button, text) {
 // ------------------------------------------------------------------------------------------- all together
 let networksReady = false
 function draw() {
-  const s = session(), waiting = tab === 'example' && !s && !notices.example
+  const s = session(), blank = !s || s.lost, waiting = tab === 'example' && !s && !notices.example
   $('transport').hidden = tab === 'own' && (s?.frames ?? 0) < 2; $('tracks').closest('.tracks').hidden = !s?.tracks.length; $('drop').hidden = !!s || tab !== 'own'
   // The column of the panel is kept free while a file is being read, so that the picture does not move when the first plate comes.
   for (const [name, on] of Object.entries({ empty: tab === 'own' && !s?.track && !(s && work), photo: s?.frames === 1, own: tab === 'own' })) $('viewer').classList.toggle(name, on)
-  $('panel').hidden = !s?.track; $('marks').toggleAttribute('hidden', !s); $('picture').hidden = !s; $('waiting').hidden = !waiting
+  $('panel').hidden = !s?.track; $('marks').toggleAttribute('hidden', blank); $('picture').hidden = blank; $('waiting').hidden = !waiting
   for (const id of ['back', 'play', 'next', 'seek']) $(id).disabled = !s
   if (!s || tab === 'accuracy') return
   $('frame').style.setProperty('--ratio', s.size[0] / s.size[1])
@@ -217,14 +228,15 @@ function draw() {
   $('back').disabled = s.frame === 0; $('next').disabled = s.frame === s.frames - 1
   $('live').hidden = !s.recorded; $('another').hidden = s.recorded; $('copy-all').hidden = s.recorded || s.tracks.length < 2
   $('live').textContent = networksReady ? t.live : t.liveFirst
-  $('recorded').textContent = s.recorded ? t.recorded : s.time ? t.ownNote(...s.time) : ''
+  $('recorded').textContent = s.recorded ? t.recorded : s.time ? t.ownNote(...s.time, s.frames === 1) : ''
   const on = s.tracks.filter(k => k.seen[lookAt(k, s.frame)]?.frame === s.frame)
   $('picture').setAttribute('aria-label', t.picture(s.frame + 1, on.map(k => votes(k)[lookAt(k, s.frame)].text)))
-  updateTable(s); updatePanel(s); drawMarks(s); drawPicture(s)
+  $('legend').hidden = s.frames === 1 && (!!work || !s.left.length)
+  updateTable(s); updatePanel(s); drawPicture(s)
 }
 
 /** One message for a tab: what happened, and the buttons that help. Kept by its name, so that it follows the language. */
-const notices = {}, ACTIONS = { another: () => $('file').click(), again: () => read(lastFile), retry: () => tab === 'own' ? read(lastFile) : tab === 'example' ? openExample() : openAccuracy() }
+const notices = {}, ACTIONS = { another: () => $('file').click(), again: () => read(lastFile), retry: () => tab === 'own' ? read(lastFile) : tab === 'accuracy' ? openAccuracy() : example ? (notice('example', null), draw()) : openExample() }
 function notice(where, key, { calm = false, actions = [], args = [] } = {}) { notices[where] = key && { key, calm, actions, args }; drawNotice(); if (key && where === tab) $('notice').scrollIntoView({ block: 'nearest' }) }
 function drawNotice() {
   const n = notices[tab], box = $('notice')
@@ -288,23 +300,11 @@ function speak(code) {
 
 // ------------------------------------------------------------------------------------------- the example
 const image = url => { const i = new Image(); i.src = url; return i.decode().then(() => i) }
-/** Keeps a few pictures around the current frame, so that steps are instant and memory stays small. */
-function gallery(url, frames, ahead = 8) {
-  const kept = new Map()
-  const get = i => { if (!kept.has(i)) kept.set(i, image(url(i))); return kept.get(i) }
-  return i => {
-    for (const k of kept.keys()) if (Math.abs(k - i) > 3 * ahead) kept.delete(k)
-    const now = get(i)
-    now.then(() => { for (let k = 1; k <= ahead; k++) if (i + k < frames) get(i + k) }, () => kept.delete(i))
-    return now
-  }
-}
-
 const frameOfExample = i => `example/${String(i).padStart(3, '0')}.webp`
 /** Opens where the vote is needed: on frame 35 the network takes the first character of plate 2 for another one. */
 async function loadExample() {
   const data = await (await fetch('example/example.json')).json()
-  const s = { ...data, recorded: true, frame: 34, picture: gallery(frameOfExample, data.frames) }
+  const s = { ...data, recorded: true, frame: 34, picture: gallery(i => image(frameOfExample(i)), data.frames) }
   s.tracks = data.tracks.map(k => ({ ...k, seen: k.seen.map(([frame, box, corners, text, sure, old, oldVoted]) => ({ frame, box, corners, text, sure, old, oldVoted })) }))
   s.track = s.tracks[1]
   return s
@@ -359,19 +359,48 @@ async function* framesOf(file) {
 
 /** The plates of one frame. On a photo where nothing is seen at once the parts of it are searched, smaller and smaller. */
 async function platesOn(canvas, photo, mine) {
-  const first = await ask(await createImageBitmap(canvas), tell)
+  const first = await ask(await createImageBitmap(canvas), tell), left = photo ? closer(canvas.width, canvas.height) : []
   networksReady = true
-  for (const parts of photo && !first.plates.length ? closer(canvas.width, canvas.height) : []) {
-    for (const [i, part] of parts.entries()) {
-      if (mine.stopped) return first
-      busy(t.closer(i + 1, parts.length), i / parts.length)
-      const answer = await ask(await createImageBitmap(canvas, ...part), tell)
-      first.plates.push(...inPlace(answer.plates, part, canvas)); first.detectMs += answer.detectMs; first.readMs += answer.readMs
-    }
-    if (first.plates.length) break
-  }
-  return { ...first, plates: once(first.plates) }
+  return { ...first, left, ...first.plates.length || !left.length ? {} : await search(canvas, left, [], false, first, mine) }
 }
+
+/** Searches the parts of a photo. `time` is how long the networks have worked on it, and how long is still left is told by the parts already seen. */
+async function search(canvas, levels, before, all, time, mine) {
+  const began = performance.now(), { detectMs, readMs } = time, sum = { detectMs, readMs }
+  const answer = await partByPart(levels, before, all, async (part, done, total) => {
+    if (mine.stopped) return
+    busy(t.closer(done + 1, total, done && (performance.now() - began) / done * (total - done) / 1000), done / total)
+    const seen = await ask(await createImageBitmap(canvas, ...part), tell)
+    sum.detectMs += seen.detectMs; sum.readMs += seen.readMs
+    return inPlace(seen.plates, part, canvas)
+  })
+  return { ...answer, ...sum }
+}
+
+/** Where some plates were seen at once, the parts of the photo were not searched. This does it, and what was read already stays. */
+async function searchSmaller() {
+  const s = own, mine = work = { stopped: false }, before = s.tracks.map(k => k.seen[0])
+  notice('own', null); draw(); busy(t.reading(1, 1), 0); $('busy').scrollIntoView({ block: 'nearest' })
+  try {
+    const { plates, left, detectMs, readMs } = await search(await s.picture(0), s.left, before, true, { detectMs: s.time[0], readMs: s.time[1] }, mine)
+    if (work !== mine) return
+    const fresh = plates.slice(before.length).map((p, i) => ({ id: before.length + i + 1, seen: [{ ...p, frame: 0 }] }))
+    s.tracks.push(...fresh)
+    Object.assign(s, { left, changed: true, track: fresh[0] ?? s.track, time: [Math.round(detectMs), Math.round(readMs), s.time[2]] })
+    if (fresh.length || !mine.stopped) notice('own', 'searched', { calm: true, args: [fresh.length] })
+  } catch (error) { trouble(error, true, mine) }
+  finish(mine)
+}
+
+/** What went wrong with the visitor's file, and how to go on. */
+function trouble(error, opened, mine) {
+  if (work !== mine) return
+  const network = /HTTP|fetch|load|worker/i.test(error.message)
+  if (network) { worker?.terminate(); worker = null }  // the next try starts afresh
+  if (!own?.frames) own = null
+  notice('own', network ? 'noNetwork' : opened ? 'failed' : 'noFile', { args: [error.message], actions: network || opened ? ['retry'] : [] })
+}
+function finish(mine) { if (work === mine) { work = null; $('busy').hidden = true; if (tab === 'own') draw() } }
 
 /** Reads a file, or an address of a picture of the example. */
 async function read(file) {
@@ -402,8 +431,8 @@ async function read(file) {
       })
       if (i || count === 1) { detect += answer.detectMs; reading += answer.readMs }  // the first frame also warms the networks up
       const n = Math.max(1, count === 1 ? 1 : i), last = own.frame >= own.frames - 1
-      Object.assign(own, { frames: i + 1, changed: true, time: [Math.round(detect / n), Math.round(reading / n), answer.device === 'webgpu'] })
-      if (blob) own.picture = gallery(k => urls[k], i + 1, 2)
+      Object.assign(own, { frames: i + 1, changed: true, left: answer.left, time: [Math.round(detect / n), Math.round(reading / n), answer.device === 'webgpu'] })
+      if (blob) own.picture = gallery(k => image(urls[k]), i + 1, 2)
       if (last) { own.frame = i; follow(own) }  // somebody who went back to look at an earlier frame stays there
       if (tab === 'own') { busy(t.reading(i + 1, count), (i + 1) / count); draw() }
       i++
@@ -417,14 +446,8 @@ async function read(file) {
       if (i < total) notice('own', 'stopped', { calm: true, args: [i, total], actions: own.track ? ['again'] : ['again', 'another'] })
       else if (!own.track) notice('own', total > 1 ? 'noneVideo' : 'none', { calm: true, actions: ['another'] })
     }
-  } catch (error) {
-    if (work !== mine) return
-    const network = /HTTP|fetch|load|worker/i.test(error.message)
-    if (network) { worker?.terminate(); worker = null }  // the next try starts afresh
-    if (!own?.frames) own = null
-    notice('own', network ? 'noNetwork' : opened ? 'failed' : 'noFile', { args: [error.message], actions: network || opened ? ['retry'] : [] })
-  }
-  if (work === mine) { work = null; $('busy').hidden = true; if (tab === 'own') draw() }
+  } catch (error) { trouble(error, opened, mine) }
+  finish(mine)
 }
 
 // ------------------------------------------------------------------------------------------- buttons

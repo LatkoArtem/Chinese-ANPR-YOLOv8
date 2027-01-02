@@ -6,6 +6,7 @@ All plates here are invented.
 import csv
 import json
 import random
+import re
 import subprocess
 from collections import Counter, defaultdict
 
@@ -146,6 +147,30 @@ def test_browser_searches_a_large_photo_part_by_part():
         assert seen > 1000 and lost == 0, "every plate is whole in some part, and comes out once"
 
 
+def test_search_by_parts_stops_goes_on_and_keeps_what_it_has():
+    """The first search ends with the level that has found something. "Look for them" goes through the rest and adds only what is new."""
+    got = javascript("""
+      const plate = (x, text, sure = 0.9) => ({ box: [x, 50, x + 40, 64], text, sure: [sure] })
+      const run = async (levels, before, all, until = Infinity) => {
+        const told = []
+        const answer = await anpr.partByPart(levels, before, all, async (part, done, total) => {
+          if (done >= until) return
+          told.push([done, total])
+          return { near: [plate(100, 'near', 0.8)], same: [plate(102, 'near again', 0.99)], small: [plate(400, 'small')], small2: [plate(401, 'small', 0.95)] }[part[0]] ?? []
+        })
+        return { told, left: answer.left.length, plates: answer.plates.map(p => [p.text, p.sure[0]]) }
+      }
+      const levels = [[['near'], ['']], [['same'], ['small'], ['small2'], ['']]]
+      const near = [plate(100, 'near', 0.8)]
+      console.log(JSON.stringify({ first: await run(levels, [], false), rest: await run(levels.slice(1), near, true), all: await run(levels, [], true),
+        nothing: await run([[[''], ['']], [['']]], [], false), stopped: await run(levels, [], true, 4) }))""", 0)
+    assert got["first"] == {"told": [[0, 6], [1, 6]], "left": 1, "plates": [["near", 0.8]]}
+    assert got["rest"] == {"told": [[i, 4] for i in range(4)], "left": 0, "plates": [["near", 0.8], ["small", 0.95]]}, "what was read stays"
+    assert got["all"]["told"] == [[i, 6] for i in range(6)] and got["all"]["plates"] == got["rest"]["plates"], "one count for all the levels"
+    assert got["nothing"] == {"told": [[i, 3] for i in range(3)], "left": 0, "plates": []}
+    assert got["stopped"]["left"] == 1 and got["stopped"]["plates"] == [["near", 0.8], ["small", 0.9]], "a stopped level can be searched again"
+
+
 def test_networks_read_one_picture_at_a_time():
     """Two runs at once locked each other, and the page waited forever when another file was chosen in the middle of a video."""
     got = javascript("""
@@ -154,6 +179,23 @@ def test_networks_read_one_picture_at_a_time():
       console.log(JSON.stringify(log))""", 0)
     assert got == [f"{i} {way}" for i in range(3) for way in ("in", "out")]
     assert "onmessage = inTurn(" in (DEMO / "worker.js").read_text("utf-8")
+
+
+def test_picture_that_did_not_come_is_asked_for_again():
+    got = javascript("""
+      const asked = [], lost = new Set([3, 5])
+      const picture = anpr.gallery(async i => { asked.push(i); if (lost.has(i)) throw new Error('no connection'); return i }, 10, 4)
+      const get = i => picture(i).catch(() => 'lost'), first = [await get(1), await get(5)]
+      await new Promise(setImmediate)
+      lost.clear()
+      console.log(JSON.stringify({ first, again: [await get(3), await get(5), await get(4)], times: asked.filter(i => i === 4).length }))""", 0)
+    assert got == {"first": [1, "lost"], "again": [3, 5, 4], "times": 1}
+
+
+def test_page_has_a_text_for_everything_it_says():
+    page = (DEMO / "app.js").read_text("utf-8")
+    said = {*re.findall(r"\bt\.(\w+)", page), *re.findall(r"notice\('\w+', '(\w+)'", page), *re.findall(r"data-(?:t|label)=\"(\w+)\"", (DEMO / "index.html").read_text("utf-8"))}
+    assert len(said) > 60 and not said - set(javascript("console.log(JSON.stringify(Object.keys((await import('./text.js')).TEXT.en)))", 0))
 
 
 def test_page_names_every_province_in_both_languages():

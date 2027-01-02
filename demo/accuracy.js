@@ -6,7 +6,7 @@ const TEXT = {
     chain: 'of the plates on 8,000 set-aside real photos are read with no mistake at all', old: 'of the same plates EasyOCR reads with no mistake', video: old => `cars of the drawn video end with the right plate. With EasyOCR it was\u00a0${old}`,
     of: (a, b) => `${a} of ${b}`,
     photos: 'Real photos', photosText: 'CCPD is a public set of photos of parked cars in China, and the text of every plate is known. The photos below were set aside before training, and no plate on them was in it. A photo counts only when every character is right. CCPD keeps some photos in several parts, so 106 of these are counted more than once.',
-    readers: 'The own network weighs 4\u00a0MB and was trained for this project. EasyOCR is a ready-made reader of any text, it was not trained for plates. It often takes the edge of a plate for one more character, and then all its letters move by one place. Even if that is forgiven, it reads 4.6% of the blue plates.',
+    readers: 'This project\u2019s own network weighs 4\u00a0MB and was trained on other photos of CCPD. EasyOCR is a ready-made reader of any text, it was not trained for plates. It often takes the edge of a plate for one more character, and then all its letters move by one place. Even if that is forgiven, it reads 4.6% of the blue plates.',
     lines: 'The line through a dot is the 95% interval.',
     chainBox: 'Detector’s box', trueBox: 'True box', part: 'Part of CCPD', count: 'Photos', unit: 'photos', own: 'Own network', easy: 'EasyOCR',
     parts: { base: ['Usual photos', ''], db: ['Light', 'too dark, too bright or uneven'], blur: ['Blur', 'the camera was shaking'], fn: ['Distance', 'far away or close'], rotate: ['Turned', 'by 20 to 50 degrees'], tilt: ['Tilted', 'both ways'], weather: ['Weather', 'rain, snow or fog'], challenge: ['Hardest', 'several troubles at once'], 'all blue': ['All eight parts', ''], green: ['Green plates', 'electric cars, eight characters'], provinces: ['Extra set: other provinces', 'at most 40 photos from each'] },
@@ -19,7 +19,7 @@ const TEXT = {
     chain: 'номерів на 8\u00a0000 відкладених справжніх фото прочитано без жодної помилки', old: 'тих самих номерів без помилки читає EasyOCR', video: old => `машин намальованого відео мають у підсумку правильний номер. З EasyOCR було\u00a0${old}`,
     of: (a, b) => `${a} з ${b}`,
     photos: 'Справжні фото', photosText: 'CCPD: відкритий набір фото припаркованих машин у Китаї, текст кожного номера відомий. Фото нижче відкладено до навчання, і жодного номера з них у навчанні не було. Фото зараховано, лише коли правильний кожен знак. Деякі фото лежать у кількох частинах CCPD, тому 106 із них пораховано більше одного разу.',
-    readers: 'Власна мережа важить 4\u00a0МБ, її навчено для цього проєкту. EasyOCR це готовий розпізнавач будь-якого тексту, на номерах його не вчили. Він часто приймає край номера за ще один знак, і тоді всі літери зсуваються на одне місце. Навіть якщо це пробачити, він читає 4,6% синіх номерів.',
+    readers: 'Власна мережа важить 4\u00a0МБ, її навчено для цього проєкту на інших фото CCPD. EasyOCR це готовий розпізнавач будь-якого тексту, на номерах його не вчили. Він часто приймає край номера за ще один знак, і тоді всі літери зсуваються на одне місце. Навіть якщо це пробачити, він читає 4,6% синіх номерів.',
     lines: 'Лінія крізь точку це інтервал 95%.',
     chainBox: 'Рамка детектора', trueBox: 'Точна рамка', part: 'Частина CCPD', count: 'Фото', unit: 'фото', own: 'Власна мережа', easy: 'EasyOCR',
     parts: { base: ['Звичайні фото', ''], db: ['Світло', 'темно, надто яскраво або нерівно'], blur: ['Розмиття', 'камера тремтіла'], fn: ['Відстань', 'далеко або близько'], rotate: ['Поворот', 'від 20 до 50 градусів'], tilt: ['Нахил', 'в обидва боки'], weather: ['Погода', 'дощ, сніг або туман'], challenge: ['Найважчі', 'кілька завад одразу'], 'all blue': ['Усі вісім частин', ''], green: ['Зелені номери', 'електромобілі, вісім знаків'], provinces: ['Додатковий набір: інші провінції', 'щонайбільше 40 фото з кожної'] },
@@ -48,7 +48,7 @@ export async function show(root, lang) {
     el('th', { scope: 'row' }, title, ...sub ? [el('small', { textContent: sub })] : []), count(row.photos),
     el('td', { className: 'plot' }, plot(row.own, row.old)), value(pct(row.own[0]), 'own'), value(pct(row.old[0]), 'easy'))
   const heads = (first, ...more) => el('tr', {}, el('th', { scope: 'col', className: 'first', textContent: first }), ...more,
-    ...['own', 'easy'].map(name => el('th', { scope: 'col', className: 'num' }, dot(name), t[name])))
+    ...['own', 'easy'].map(name => el('th', { scope: 'col', className: 'num' }, el('span', {}, dot(name), t[name]))))
   const table = (first, rows) => el('div', { className: 'wide' }, el('table', { className: 'results' },
     el('thead', {}, heads(first, el('th', { scope: 'col', className: 'num count', textContent: t.count }), axis())), el('tbody', {}, ...rows)))
   const all = data.photos.find(r => r.part === 'all blue'), v = data.video
