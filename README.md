@@ -108,7 +108,7 @@ python score.py demo_truth.csv output/demo_plates.csv
 
 `make_demo.py` draws a six-second video with four cars. `video_demo.py` writes `output/demo_plates.mp4` with the plates marked and `output/demo_plates.csv` with every reading. `score.py` compares them with the plates that were drawn.
 
-Both videos are MPEG-4, quick to write, but browsers do not play it. For a video that the web page opens, ask for WebM. Writing it takes longer. An MP4 from elsewhere has to have H.264 inside, `ffmpeg -i demo.mp4 demo.webm` converts any other.
+Both videos are MPEG-4, quick to write, but browsers do not play it. For a video that the web page opens, ask for WebM. Writing it takes longer, and OpenCV prints a line about the tag VP80, but the file is fine. An MP4 from elsewhere has to have H.264 inside, `ffmpeg -i demo.mp4 demo.webm` converts any other.
 
 ```bash
 python make_demo.py --out demo.webm
