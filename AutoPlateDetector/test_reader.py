@@ -146,6 +146,16 @@ def test_browser_searches_a_large_photo_part_by_part():
         assert seen > 1000 and lost == 0, "every plate is whole in some part, and comes out once"
 
 
+def test_networks_read_one_picture_at_a_time():
+    """Two runs at once locked each other, and the page waited forever when another file was chosen in the middle of a video."""
+    got = javascript("""
+      const log = [], read = anpr.inTurn(async i => { log.push(`${i} in`); await new Promise(done => setTimeout(done, 20 - 9 * i)); log.push(`${i} out`) })
+      await Promise.all([0, 1, 2].map(read))
+      console.log(JSON.stringify(log))""", 0)
+    assert got == [f"{i} {way}" for i in range(3) for way in ("in", "out")]
+    assert "onmessage = inTurn(" in (DEMO / "worker.js").read_text("utf-8")
+
+
 def test_page_names_every_province_in_both_languages():
     got = javascript("""
       const { PROVINCES, TEXT } = await import('./text.js')

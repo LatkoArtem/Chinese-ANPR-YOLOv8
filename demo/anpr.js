@@ -137,6 +137,12 @@ export function once(plates) {
   return kept
 }
 
+/** Does one job after another, also when the next one is asked for before the last has ended. */
+export function inTurn(job) {
+  let last = Promise.resolve()
+  return what => last = last.then(() => job(what))
+}
+
 /** Keeps the number of a plate from frame to frame. Simpler than ByteTrack: a plate is expected where its last two
  *  boxes point to, and the closest new box takes its number. After `patience` frames without it the number is retired. */
 export class Tracker {
