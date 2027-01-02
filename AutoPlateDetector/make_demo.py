@@ -3,6 +3,7 @@ without showing anybody's car.
 
     python make_demo.py                              demo.mp4 and demo_truth.csv, 4 cars
     python make_demo.py --cars 40 --seed 1 --out many.mp4
+    python make_demo.py --out demo.webm              for a browser, which does not play the MPEG-4 of demo.mp4
     python make_demo.py --look street                the same road at dusk, drawn in more detail, for the web page
 
 The plates are random. Their second character is W, Y or Z in provinces that do not use
@@ -18,7 +19,7 @@ import cv2
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
-from video_demo import ALPHANUM, HERE, PROVINCES
+from video_demo import ALPHANUM, HERE, PROVINCES, video_writer
 
 W, H, FPS = 1280, 720, 20
 HORIZON = 250
@@ -216,9 +217,7 @@ def make(path, cars=4, seed=0, look="plain"):
     rng, noise = random.Random(seed), np.random.default_rng(seed)
     make_road, make_car, dust = LOOKS[look]
     road = make_road(noise)
-    out = cv2.VideoWriter(str(path), cv2.VideoWriter_fourcc(*"mp4v"), FPS, (W, H))
-    if not out.isOpened():
-        raise SystemExit(f"Cannot write {path}")
+    out = video_writer(path, FPS, (W, H))
     grain = noise.normal(0, dust, (8, H, W, 3)).astype(np.int16)
     fleet = []
     for i in range(cars):

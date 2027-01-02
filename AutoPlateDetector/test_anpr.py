@@ -334,6 +334,15 @@ def test_demo_truth_matches_the_picture(tmp_path):
         assert blue > red + 60, row
 
 
+def test_video_for_a_browser(tmp_path, monkeypatch):
+    """Chrome does not play the MPEG-4 that OpenCV writes into an .mp4, so a .webm has VP8 inside."""
+    monkeypatch.setattr(make_demo, "FRAMES", 3)
+    for name, codec in (("demo.webm", "VP80"), ("demo.mp4", "FMP4")):
+        make_demo.make(tmp_path / name, cars=1)
+        cap = cv2.VideoCapture(str(tmp_path / name))
+        assert int(cap.get(cv2.CAP_PROP_FOURCC)).to_bytes(4, "little").decode().upper() == codec and cap.read()[0]
+
+
 def test_same_seed_gives_the_same_plates(tmp_path):
     a, b, c = (make_demo.make(tmp_path / f"{i}.mp4", cars=1, seed=s) for i, s in enumerate((5, 5, 6)))
     assert a == b != c
