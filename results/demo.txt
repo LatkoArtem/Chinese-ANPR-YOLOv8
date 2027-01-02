@@ -1,5 +1,98 @@
-Readings of the drawn videos, December 2026. The lines with the frame counter and warnings are left out.
-No setting was chosen on many.mp4: the margin and the vote were picked on another video, seed 1.
+Readings of the drawn videos. The lines with the frame counter and warnings are left out.
+No setting was chosen on many.mp4: the margin and both ways to vote were picked on another video, seed 1.
+
+With the project's own reader, January 2027
+===========================================
+
+$ python make_demo.py
+demo.mp4: 闽YCS871, 浙ZP8JUJ, 吉ZKVGEX, 浙YWP649
+$ python video_demo.py demo.mp4
+Running on NVIDIA GeForce RTX 3050 Laptop GPU
+Done in 17 s
+  plate 1: 闽YCS871, read the same on 44 of 50 frames
+  plate 2: 浙ZP8JUJ, read the same on 47 of 49 frames
+  plate 3: 吉ZKVGEX, read the same on 47 of 49 frames
+  plate 4: 浙YWP649, read the same on 44 of 49 frames
+Video: output\demo_plates.mp4
+Every reading: output\demo_plates.csv
+$ python score.py demo_truth.csv output/demo_plates.csv
+plates found, frame by frame:            197 of 200 (98.5%)
+boxes where there is no plate:           0
+read right from a single frame:          182 of 197 (92.4%)
+right after the vote, frame by frame:    192 of 197 (97.5%)
+right after a vote over the whole track: 4 of 4 (100.0%)
+  if the most frequent text had won:     4 of 4 (100.0%)
+  the province:                          4 of 4 (100.0%)
+  the six letters and digits:            4 of 4 (100.0%)
+
+The same demo without the graphics card, while another program used the processor too.
+$ python video_demo.py demo.mp4
+Running on the CPU
+Done in 191 s
+  plate 1: 闽YCS871, read the same on 44 of 50 frames
+  plate 2: 浙ZP8JUJ, read the same on 47 of 49 frames
+  plate 3: 吉ZKVGEX, read the same on 47 of 49 frames
+  plate 4: 浙YWP649, read the same on 44 of 49 frames
+Video: output\demo_plates.mp4
+Every reading: output\demo_plates.csv
+$ python score.py demo_truth.csv output/demo_plates.csv
+plates found, frame by frame:            197 of 200 (98.5%)
+boxes where there is no plate:           0
+read right from a single frame:          182 of 197 (92.4%)
+right after the vote, frame by frame:    192 of 197 (97.5%)
+right after a vote over the whole track: 4 of 4 (100.0%)
+  if the most frequent text had won:     4 of 4 (100.0%)
+  the province:                          4 of 4 (100.0%)
+  the six letters and digits:            4 of 4 (100.0%)
+
+$ python make_demo.py --cars 26 --seed 2 --out many.mp4
+many.mp4: 沪WFZLVS, 沪ZL318Z, 桂YCBZ5W, 桂WMRQBM, 桂ZZ8M42, 宁YYZ4L1, 辽YT788Y, 豫Y57QWL, 湘YV8982, 湘ZZEXAN, 藏WTQG9J, 蒙W3CDZZ, 皖WHEBCB, 晋ZM9A0C, 沪WYHUX7, 琼ZCS1K6, 陕YGB4J9, 湘ZWKXSS, 藏WJDSCJ, 豫ZQ8CRQ, 津ZQZS3T, 冀W02LH8, 渝WMQGPB, 豫Y0PP33, 贵W29MG6, 渝ZZUZVB
+$ python video_demo.py many.mp4
+Running on NVIDIA GeForce RTX 3050 Laptop GPU
+Done in 73 s
+  plate 1: 沪WFZLVS, read the same on 50 of 50 frames
+  plate 2: 沪ZL318Z, read the same on 49 of 49 frames
+  plate 3: 桂YCBZ5W, read the same on 47 of 49 frames
+  plate 4: 桂WMRQBM, read the same on 44 of 49 frames
+  plate 5: 桂ZZ8M42, read the same on 47 of 49 frames
+  plate 6: 宁YYZ4L1, read the same on 48 of 49 frames
+  plate 7: 辽YT788Y, read the same on 49 of 49 frames
+  plate 8: 豫Y57QWL, read the same on 48 of 49 frames
+  plate 9: 湘YV8982, read the same on 45 of 49 frames
+  plate 10: 湘ZZEXAN, read the same on 46 of 49 frames
+  plate 11: 藏WTQG9J, read the same on 32 of 49 frames
+  plate 12: 蒙W3CDZZ, read the same on 49 of 49 frames
+  plate 13: 皖WHEBCB, read the same on 46 of 49 frames
+  plate 14: 晋ZM9A0C, read the same on 47 of 49 frames
+  plate 15: 沪WYHUX7, read the same on 48 of 49 frames
+  plate 16: 琼ZCS1K6, read the same on 43 of 49 frames
+  plate 17: 陕YGB4J9, read the same on 47 of 49 frames
+  plate 18: 湘ZWKXSS, read the same on 45 of 49 frames
+  plate 19: 藏WJDSCJ, read the same on 41 of 49 frames
+  plate 20: 豫ZQ8CRQ, read the same on 47 of 49 frames
+  plate 21: 津ZQZS3T, read the same on 47 of 49 frames
+  plate 22: 冀W02LH8, read the same on 48 of 49 frames
+  plate 23: 渝WMQGPB, read the same on 39 of 49 frames
+  plate 24: 豫Y0PP33, read the same on 44 of 49 frames
+  plate 25: 贵W29MG6, read the same on 47 of 49 frames
+  plate 26: 渝ZZUZVB, read the same on 40 of 49 frames
+Video: output\many_plates.mp4
+Every reading: output\many_plates.csv
+$ python score.py many_truth.csv output/many_plates.csv
+plates found, frame by frame:            1275 of 1300 (98.1%)
+boxes where there is no plate:           0
+read right from a single frame:          1183 of 1275 (92.8%)
+right after the vote, frame by frame:    1252 of 1275 (98.2%)
+right after a vote over the whole track: 26 of 26 (100.0%)
+  if the most frequent text had won:     26 of 26 (100.0%)
+  the province:                          26 of 26 (100.0%)
+  the six letters and digits:            26 of 26 (100.0%)
+
+
+With EasyOCR, the reader before that, December 2026
+===================================================
+
+Today the same is done by video_demo.py with --reader easyocr. Its vote counts the last five frames.
 
 $ python make_demo.py
 demo.mp4: 闽YCS871, 浙ZP8JUJ, 吉ZKVGEX, 浙YWP649

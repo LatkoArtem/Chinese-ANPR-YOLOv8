@@ -1,7 +1,7 @@
 """Measures plate reading on the real photos that reader_data.py has set aside, next to EasyOCR.
 
     python evaluate_reader.py data boxes      the detector on every photo (minutes on a graphics card)
-    python evaluate_reader.py data easyocr    the old reader on the same boxes (about half an hour on one)
+    python evaluate_reader.py data easyocr    the old reader on the same boxes
     python evaluate_reader.py data own        the new reader
     python evaluate_reader.py data browser --browser detector.onnx     the compressed detector on a part of the photos
     python evaluate_reader.py data video      both readers on the drawn video with 26 cars
@@ -174,7 +174,10 @@ def tables(photos, boxes, data, key):
     right = {"new, whole chain": np.array([a[0] == t for a, t in zip(new, texts)]) & met,
              "EasyOCR, whole chain": np.array([a[0] == t for a, t in zip(old, texts)]) & met,
              "new, true box": np.array([a[2] == t for a, t in zip(new, texts)]),
-             "EasyOCR, true box": np.array([a[1] == t for a, t in zip(old, texts)])}
+             "EasyOCR, true box": np.array([a[1] == t for a, t in zip(old, texts)]),
+             # The province is the hardest character for EasyOCR, so here is the chain with it forgiven.
+             "new, without the province": np.array([a[0][1:] == t[1:] for a, t in zip(new, texts)]) & met,
+             "EasyOCR, without the province": np.array([a[0][1:] == t[1:] for a, t in zip(old, texts)]) & met}
     part, province = np.array(photos.part), np.array([t[0] for t in texts])
     groups = [(p, part == p) for p in PARTS]
     groups.insert(8, ("all blue", ~np.isin(part, ["green", "provinces"])))
