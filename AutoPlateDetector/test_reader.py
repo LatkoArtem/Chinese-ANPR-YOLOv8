@@ -192,6 +192,13 @@ def test_picture_that_did_not_come_is_asked_for_again():
     assert got == {"first": [1, "lost"], "again": [3, 5, 4], "times": 1}
 
 
+def test_small_plates_are_measured_on_the_same_parts_as_on_the_page():
+    sizes = [(3200, 2400), (1801, 1351), (2400, 1800), (900, 3200), (1120, 630), (1000, 600)]
+    there = javascript("console.log(JSON.stringify(data.map(size => anpr.closer(...size))))", sizes)
+    assert [[[list(part) for part in level] for level in evaluate_reader.closer(*size)] for size in sizes] == there
+    assert [len(levels) for levels in there] == [2, 1, 2, 2, 1, 0]
+
+
 def test_page_has_a_text_for_everything_it_says():
     page = (DEMO / "app.js").read_text("utf-8")
     said = {*re.findall(r"\bt\.(\w+)", page), *re.findall(r"notice\('\w+', '(\w+)'", page), *re.findall(r"data-(?:t|label)=\"(\w+)\"", (DEMO / "index.html").read_text("utf-8"))}
@@ -363,5 +370,10 @@ def test_published_numbers_can_be_counted_again():
     assert (len(times), sum(n > 1 for n in times.values())) == (9909, 106) and "9,909 different" in readme and "106 of" in tab
     share = lambda some: sum(int(a["new, whole chain"]) for a in some) / len(some)
     assert abs(share({a["sha256_of_file_name"]: a for a in blue}.values()) - share(blue)) < 0.001
+    small = {line["plate, share of the longer side"]: line for line in rows("small.csv")}
+    assert {line["photos"] for line in small.values()} == {"225"} and "[On 225 set-aside photos]" in readme
+    for share, where in (("1/8", "found {}% of the plates that take an eighth"), ("1/10", "{}% at a tenth"), ("1/18", "{}% at an eighteenth")):
+        assert where.format(round(float(small[share]["found at once, %"]))) in readme
+    assert f"{float(small['1/18']['found with the search by parts, %']):.0f}% even at an eighteenth" in readme
     drawn = [(s[5], t["drawn"]) for t in json.loads((root / "demo/example/example.json").read_text("utf-8"))["tracks"] for s in t["seen"]]
     assert f"{sum(old != right and old[1:-1] == right[2:] for old, right in drawn)} of {len(drawn)} readings" in readme
