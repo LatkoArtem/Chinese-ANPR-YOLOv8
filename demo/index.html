@@ -12,6 +12,9 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="preload" href="fonts/ibm-plex-sans-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/ibm-plex-sans-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/ibm-plex-mono-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/ibm-plex-mono-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/noto-sans-sc-provinces.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="example/064.webp" as="image" fetchpriority="high">
 <link rel="preload" href="example/example.json" as="fetch" crossorigin>
 <link rel="modulepreload" href="anpr.js">
@@ -82,7 +85,7 @@
         <button type="button" class="ghost" id="another" data-t="another" hidden>Choose another file</button>
       </div>
 
-      <div class="tracks">
+      <div class="tracks" hidden>
         <table id="tracks">
           <thead><tr>
             <th scope="col" data-t="colPlate">Plate, by vote</th>
@@ -96,7 +99,7 @@
       </div>
     </div>
 
-    <aside class="panel" id="panel" aria-labelledby="panel-title">
+    <aside class="panel" id="panel" hidden aria-labelledby="panel-title">
       <div class="panel-head"><h2 id="panel-title"></h2><span id="panel-sub"></span></div>
       <div class="cuts">
         <figure><canvas id="cut" width="320" height="104" role="img"></canvas><figcaption data-t="cut">In the box of the detector</figcaption></figure>

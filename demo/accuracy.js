@@ -6,9 +6,10 @@ const TEXT = {
     photos: 'Real photos', photosText: 'CCPD is a public set of photos of parked cars in China, and the text of every plate is known. The photos below were set aside before training, and no plate on them was in it. A photo counts only when every character is right. The lines show the 95% interval.',
     chainBox: 'Box from the detector', trueBox: 'True box', part: 'Part of CCPD', count: 'Photos', own: 'New reader', easy: 'EasyOCR',
     parts: { base: ['Usual photos', ''], db: ['Light', 'too dark, too bright or uneven'], blur: ['Blur', 'the camera was shaking'], fn: ['Distance', 'far away or close'], rotate: ['Turned', 'by 20 to 50 degrees'], tilt: ['Tilted', 'both ways'], weather: ['Weather', 'rain, snow or fog'], challenge: ['Hardest', 'several troubles at once'], 'all blue': ['All eight parts', ''], green: ['Green plates', 'electric cars, eight characters'], provinces: ['Other provinces', 'at most 40 photos from each'] },
-    province: 'By province', provinceText: 'More than nine plates of ten in CCPD are from Anhui, 皖, so a common average says little about the other provinces. Here are all set-aside photos of blue plates by the first character, with the box from the detector.', first: 'Province',
+    province: 'By province', provinceText: 'More than nine plates of ten in CCPD are from Anhui, 皖, so a common average says little about the other provinces. Here are all set-aside photos of blue plates by the first character, with the box from the detector.', first: 'Province', rest: 'All the others', each: 'Each province',
     drawn: 'The drawn video', drawnText: '26 cars, 1,300 views of their plates, 56 to 204 pixels wide. The typeface of these plates was kept out of the training. ', what: 'Whole plate right', rows: ['on a single frame', 'after a vote over the whole track'], speed: 'Reading one plate', ms: v => `${v} ms`,
-    detector: 'The detector in the browser', detectorText: (a, b, n) => `Its weights are stored in 8 bits, so the download is 26 MB instead of 104. On ${n} of the photos it finds ${a} of the plates, the original finds ${b}.`,
+    detector: 'The detector in the browser', detectorText: (a, b, n) => `Its weights are stored in 8 bits, so the download is 26 MB instead of 104. On ${n} of the photos it finds ${a} of the plates, ${a === b ? 'the same as the original' : `the original finds ${b}`}.`,
+    licence: 'Licences', licenceText: 'The detector is trained with Ultralytics YOLOv8 and is under AGPL-3.0, here too. The code of this page and the reader are under MIT.', weights: 'Licences of the networks', code: 'Source code',
   },
   uk: {
     chain: 'номерів на 8000 відкладених справжніх фото прочитано без жодної помилки', old: 'тих самих номерів без помилки читає EasyOCR', video: old => `машин намальованого відео мають у підсумку правильний номер. З EasyOCR було ${old}`,
@@ -16,9 +17,10 @@ const TEXT = {
     photos: 'Справжні фото', photosText: 'CCPD: відкритий набір фото припаркованих машин у Китаї, текст кожного номера відомий. Фото нижче відкладено до навчання, і жодного номера з них у навчанні не було. Фото зараховано, лише коли правильний кожен знак. Лінії показують інтервал 95%.',
     chainBox: 'Рамка детектора', trueBox: 'Точна рамка', part: 'Частина CCPD', count: 'Фото', own: 'Новий розпізнавач', easy: 'EasyOCR',
     parts: { base: ['Звичайні фото', ''], db: ['Світло', 'темно, надто яскраво або нерівно'], blur: ['Розмиття', 'камера тремтіла'], fn: ['Відстань', 'далеко або близько'], rotate: ['Поворот', 'від 20 до 50 градусів'], tilt: ['Нахил', 'в обидва боки'], weather: ['Погода', 'дощ, сніг або туман'], challenge: ['Найважчі', 'кілька завад одразу'], 'all blue': ['Усі вісім частин', ''], green: ['Зелені номери', 'електромобілі, вісім знаків'], provinces: ['Інші провінції', 'щонайбільше 40 фото з кожної'] },
-    province: 'За провінціями', provinceText: 'Понад дев’ять номерів із десяти в CCPD з провінції Аньхой, 皖, тож спільне середнє мало каже про решту. Тут усі відкладені фото синіх номерів за першим знаком, рамка від детектора.', first: 'Провінція',
+    province: 'За провінціями', provinceText: 'Понад дев’ять номерів із десяти в CCPD з провінції Аньхой, 皖, тож спільне середнє мало каже про решту. Тут усі відкладені фото синіх номерів за першим знаком, рамка від детектора.', first: 'Провінція', rest: 'Усі інші разом', each: 'Кожна провінція окремо',
     drawn: 'Намальоване відео', drawnText: '26 машин, 1300 кадрів із їхніми номерами завширшки від 56 до 204 пікселів. Шрифту цих номерів у навчанні не було. ', what: 'Весь номер правильний', rows: ['на одному кадрі', 'після голосування за весь трек'], speed: 'Читання одного номера', ms: v => `${v} мс`,
-    detector: 'Детектор у браузері', detectorText: (a, b, n) => `Його ваги збережено у 8 бітах, тому завантажується 26 МБ замість 104. На ${n} цих фото він знаходить ${a} номерів, а початковий ${b}.`,
+    detector: 'Детектор у браузері', detectorText: (a, b, n) => `Його ваги збережено у 8 бітах, тому завантажується 26 МБ замість 104. На ${n} цих фото він знаходить ${a} номерів, ${a === b ? 'стільки ж, як і початковий' : `а початковий ${b}`}.`,
+    licence: 'Ліцензії', licenceText: 'Детектор навчено в Ultralytics YOLOv8, тому він, і тут теж, під AGPL-3.0. Код цієї сторінки й розпізнавач під MIT.', weights: 'Ліцензії мереж', code: 'Вихідний код',
   },
 }
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e }
@@ -40,6 +42,8 @@ export async function show(root, lang) {
   const table = (first, rows) => el('div', { className: 'wide' }, el('table', { className: 'results' },
     el('thead', {}, el('tr', {}, ...[[first], [t.count, 'num'], ['', 'plot'], [t.own, 'num'], ['EasyOCR', 'num']].map(([text, name = '']) => text ? el('th', { scope: 'col', textContent: text, className: name }) : axis()))), el('tbody', {}, ...rows)))
   const all = data.photos.find(r => r.part === 'all blue'), v = data.video
+  // The first province of the list is the common one, the last line sums up all the others.
+  const province = (r, name) => line(name ?? r.province, '', { photos: r.photos, own: r.chain.own, old: r.chain.old }), [common, ...others] = data.provinces, rest = others.pop()
   const pick = (name, text) => { const b = el('button', { type: 'button', textContent: text }); b.setAttribute('aria-pressed', box === name); b.addEventListener('click', () => { box = name; show(root, lang) }); return b }
   const row = r => ({ photos: r.photos, own: r[box].own, old: r[box].old })
   root.replaceChildren(
@@ -48,10 +52,13 @@ export async function show(root, lang) {
     el('div', { className: 'switch', role: 'group' }, pick('chain', t.chainBox), pick('true', t.trueBox)),
     table(t.part, data.photos.map(r => line(...t.parts[r.part], row(r), r.part === 'all blue' ? 'all' : ''))),
     el('h2', { textContent: t.province }), el('p', { textContent: t.provinceText }),
-    table(t.first, data.provinces.map(r => line(r.province, '', { photos: r.photos, own: r.chain.own, old: r.chain.old }))),
+    table(t.first, [province(common), province(rest, t.rest)]),
+    el('details', {}, el('summary', { textContent: t.each }), table(t.first, others.map(r => province(r)))),
     el('h2', { textContent: t.drawn }), el('p', { textContent: t.drawnText }),
     el('div', { className: 'wide' }, el('table', { className: 'results wordy' }, el('thead', {}, el('tr', {}, el('th', { scope: 'col', textContent: t.what }), el('th', { scope: 'col', className: 'num', textContent: t.own }), el('th', { scope: 'col', className: 'num', textContent: 'EasyOCR' }))), el('tbody', {},
       el('tr', {}, el('th', { scope: 'row', textContent: t.rows[0] }), value(t.of(num(v.own.frame), num(v.seen)), t.own), value(t.of(num(v.easyocr.frame), num(v.seen)), t.easy)),
       el('tr', {}, el('th', { scope: 'row', textContent: t.rows[1] }), value(t.of(v.own.track, v.cars), t.own), value(t.of(v.easyocr.track, v.cars), t.easy))))),
-    el('h2', { textContent: t.detector }), el('p', { textContent: t.detectorText(pct(data.detector.browser), pct(data.detector.original), num(data.detector.photos)) }))
+    el('h2', { textContent: t.detector }), el('p', { textContent: t.detectorText(pct(data.detector.browser), pct(data.detector.original), num(data.detector.photos)) }),
+    el('h2', { textContent: t.licence }), el('p', { textContent: t.licenceText }),
+    el('p', { className: 'links' }, ...[['models/WEIGHTS.txt', t.weights], ['https://github.com/LatkoArtem/Chinese-ANPR-YOLOv8', t.code]].map(([href, text]) => el('a', { href, textContent: text }))))
 }

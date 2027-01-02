@@ -25,6 +25,9 @@ function marked(text, right) {
 }
 
 // ------------------------------------------------------------------------------------------- the picture
+// Kept in memory and not on the graphics card: reading pixels back from there stopped the page for a quarter of a second.
+// Only the first getContext of a canvas can choose this.
+for (const id of ['picture', 'cut', 'flat']) $(id).getContext('2d', { willReadFrequently: true })
 let shown = 0
 async function drawPicture(s) {
   const turn = ++shown, image = await s.picture(s.frame).catch(() => null)
@@ -54,7 +57,7 @@ function drawMarks(s) {
 
 /** The plate as the detector gives it, and seen from the front: every pixel of the flat picture is looked up on the frame. */
 function drawCuts(s) {
-  const at = s.track ? lookAt(s.track, s.frame) : -1, look = s.track?.seen[at], source = $('picture').getContext('2d', { willReadFrequently: true })
+  const at = s.track ? lookAt(s.track, s.frame) : -1, look = s.track?.seen[at], source = $('picture').getContext('2d')
   for (const id of ['cut', 'flat']) $(id).getContext('2d').clearRect(0, 0, 320, 104)
   if (look?.frame !== s.frame) return
   const [w, h] = s.size, [x1, y1, x2, y2] = look.box, dx = (x2 - x1) * 0.06, dy = (y2 - y1) * 0.06
@@ -271,7 +274,11 @@ function ask(picture, tell) {
   })
 }
 
-function busy(text, share) { $('busy-text').textContent = text; $('busy-bar').style.width = `${share * 100}%`; $('busy').hidden = tab !== 'own'; $('drop').hidden = true }
+/** A stopped reading may still get news from the worker, they must not open the panel again. */
+function busy(text, share) {
+  if (!work || work.stopped) return
+  $('busy-text').textContent = text; $('busy-bar').style.width = `${share * 100}%`; $('busy').hidden = tab !== 'own'; $('drop').hidden = true
+}
 function tell({ what, share }) { busy(what === 'start' ? t.loading.start : t.loading[what](Math.round(share * (what === 'detector' ? 26 : 4))), share) }
 function notice(text) { $('notice-text').textContent = text; $('notice').hidden = !text || tab !== 'own' }
 
