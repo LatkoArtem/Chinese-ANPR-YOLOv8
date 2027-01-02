@@ -3,6 +3,7 @@
 The plate reader: the data split, the training step, the exported network, and the browser code against the Python code.
 All plates here are invented.
 """
+import csv
 import json
 import random
 import subprocess
@@ -240,3 +241,22 @@ def test_interval():
     low, high = evaluate_reader.interval(900, 1000)
     assert low == pytest.approx(87.99, abs=0.02) and high == pytest.approx(91.71, abs=0.02)
     assert evaluate_reader.interval(0, 0) == (0, 0) and evaluate_reader.interval(1000, 1000)[1] == 100
+
+
+def test_published_numbers_can_be_counted_again():
+    """photos.csv, the web page and the README say what answers.csv adds up to, on the photos set aside before training."""
+    root = HERE.parent
+    rows = lambda name: list(csv.DictReader((root / "results/reader" / name).open(encoding="utf-8")))
+    answers, table, page = rows("answers.csv"), rows("photos.csv"), json.loads((root / "demo/results.json").read_text("utf-8"))
+    assert [a["sha256_of_file_name"] for a in answers] == [p["sha256_of_file_name"] for p in rows("test_photos.csv")]
+    readme = (root / "README.md").read_text("utf-8")
+    for line, shown in zip(table, page["photos"], strict=True):
+        part = line["part"]
+        mine = [a for a in answers if a["part"] == part or part == "all blue" and a["part"] not in ("green", "provinces")]
+        assert len(mine) == int(line["photos"]) == shown["photos"]
+        for name, place, reader in (("new, whole chain", "chain", "own"), ("EasyOCR, whole chain", "chain", "old"),
+                                    ("new, true box", "true", "own"), ("EasyOCR, true box", "true", "old")):
+            share = 100 * sum(int(a[name]) for a in mine) / len(mine)
+            assert abs(share - float(line[f"{name}, %"])) < 0.051 and abs(share - shown[place][reader][0]) < 0.051
+            if place == "chain":
+                assert f"{float(line[f'{name}, %']):.1f}%" in readme
