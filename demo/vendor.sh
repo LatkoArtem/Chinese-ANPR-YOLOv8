@@ -17,7 +17,7 @@ if [ ! -f ort/ort-wasm-simd-threaded.wasm ]; then
   done
   rm ort/package.tgz
 fi
-cp ../AutoPlateDetector/reader.onnx models/
+cp ../AutoPlateDetector/{reader.onnx,WEIGHTS.txt,AGPL-3.0.txt} models/
 if [ -n "${DETECTOR:-}" ]; then cp "$DETECTOR" models/detector.onnx
 elif [ ! -f models/detector.onnx ]; then
   if curl -fsSL --retry 3 "$RELEASE" -o models/detector.onnx; then
