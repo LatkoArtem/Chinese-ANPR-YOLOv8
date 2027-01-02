@@ -93,7 +93,7 @@ h1, h2, h3 { font-weight: 400; letter-spacing: 0 }
 @media (hover: hover) {
   .primary:hover { background: var(--action-hover) }
   .tertiary:hover { background: var(--action); border-color: var(--action); color: #fff }
-  .ghost:hover, .transport .icon:hover { background: var(--hover) }
+  .ghost:hover { background: var(--layer) } .transport .icon:hover { background: var(--hover) }
 }
 .primary:focus-visible { outline-offset: 2px }
 button:disabled { color: var(--text-3); opacity: .5; cursor: not-allowed; background: none }

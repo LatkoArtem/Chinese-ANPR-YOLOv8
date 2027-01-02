@@ -160,7 +160,7 @@ The tests need no weights of the detector: its network and EasyOCR are replaced 
 - CCPD was photographed by hand around parked cars, mostly in one city. On a road camera or in dense traffic the numbers will differ, and they were not measured there. The drawn videos show how the frames add up, not how well real traffic is read.
 - Tibet, 藏, has no photo in the test, and Jilin 吉 20, Guangxi 桂 30, Hainan 琼 9, Qinghai 青 11, Ningxia 宁 5, Xinjiang 新 28 have few, so nothing certain can be said about them.
 - The detector has seen no green plates in training, so it misses more of them than blue ones.
-- In the browser without a graphics card a frame takes 3 to 5 seconds on a laptop, almost all of it in the detector. A video is read there at eight frames a second and for fifteen seconds at most.
+- In the browser a frame of a video takes about a third of a second on the built-in graphics of the laptop it was measured on, and 3 to 5 seconds without a graphics card, almost all of it in the detector. A video is read there at eight frames a second and for fifteen seconds at most.
 - The page follows plates in a simpler way than ByteTrack. Cars that overlap may swap their numbers.
 - Keeps the number of a plate only while the detector sees it. After a long gap the same car gets a new number.
 

@@ -28,18 +28,17 @@ async function load(withDetector) {
     ort = await import(gpu ? './ort/ort.webgpu.min.mjs' : './ort/ort.wasm.min.mjs')
     ort.env.wasm.wasmPaths = here + 'ort/'
     ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 1) : 1
-    ort.env.logLevel = 'error'
   }
   const tell = what => (share, bytes) => postMessage({ type: 'loading', what, share, bytes })
-  reader ??= await ort.InferenceSession.create(await download('models/reader.onnx', tell('reader')), { executionProviders: ['wasm'] })
+  reader ??= await ort.InferenceSession.create(await download('models/reader.onnx', tell('reader')), { logSeverityLevel: 3, executionProviders: ['wasm'] })
   if (withDetector && !detector) {
     const bytes = await download('models/detector.onnx', tell('detector'))
     postMessage({ type: 'loading', what: 'start', share: 1 })
-    try { detector = await ort.InferenceSession.create(bytes, { executionProviders: device === 'webgpu' ? ['webgpu', 'wasm'] : ['wasm'] }) }
+    try { detector = await ort.InferenceSession.create(bytes, { logSeverityLevel: 3, executionProviders: device === 'webgpu' ? ['webgpu', 'wasm'] : ['wasm'] }) }
     catch (error) {
       if (device === 'wasm') throw error
       device = 'wasm'  // the graphics card is there but cannot take this network
-      detector = await ort.InferenceSession.create(bytes, { executionProviders: ['wasm'] })
+      detector = await ort.InferenceSession.create(bytes, { logSeverityLevel: 3, executionProviders: ['wasm'] })
     }
   }
 }
