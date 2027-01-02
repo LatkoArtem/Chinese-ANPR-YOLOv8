@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chinese plate reader</title>
+<meta name="description" content="Finds Chinese licence plates in a video, follows each one, reads it on every frame and lets the frames vote. Runs in your browser, on a drawn example or on your own file.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#161616">
+<meta property="og:title" content="Chinese plate reader">
+<meta property="og:description" content="Step through a video frame by frame and see how every reading of a plate becomes a vote.">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/ibm-plex-sans-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/ibm-plex-sans-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/ibm-plex-mono-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/ibm-plex-mono-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/noto-sans-sc-provinces.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="example/064.webp" as="image" fetchpriority="high">
+<link rel="preload" href="example/example.json" as="fetch" crossorigin>
+<link rel="modulepreload" href="anpr.js">
+<link rel="modulepreload" href="text.js">
+<link rel="stylesheet" href="style.css">
+<script>
+  // Before the first paint, so that the page does not blink.
+  try { document.documentElement.dataset.theme = localStorage.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') } catch { document.documentElement.dataset.theme = 'light' }
+</script>
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<header class="bar">
+  <p class="name" data-t="name">Plate reader</p>
+  <div class="tabs" role="tablist" data-label="sections">
+    <button type="button" role="tab" id="tab-example" aria-controls="viewer" data-tab="example" data-t="example">Example</button>
+    <button type="button" role="tab" id="tab-own" aria-controls="viewer" data-tab="own" data-t="own">Your file</button>
+    <button type="button" role="tab" id="tab-accuracy" aria-controls="accuracy" data-tab="accuracy" data-t="accuracy">Accuracy</button>
+  </div>
+  <div class="tools">
+    <div class="lang" role="group" data-label="language">
+      <button type="button" data-lang="en" lang="en" title="English">EN</button>
+      <button type="button" data-lang="uk" lang="uk" title="Українська">УК</button>
+    </div>
+    <button type="button" class="icon" id="theme" data-label="theme"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2a8 8 0 1 0 0 16zm0-1.2a9.2 9.2 0 1 1 0 18.4A9.2 9.2 0 0 1 10 .8z"/></svg></button>
+    <a class="icon" href="https://github.com/LatkoArtem/Chinese-ANPR-YOLOv8" data-label="code"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7.2 4.6 2 10l5.2 5.4 1-1L4 10l4.2-4.4zm5.6 0-1 1L16 10l-4.2 4.4 1 1L18 10z"/></svg></a>
+  </div>
+</header>
+
+<main>
+  <div class="lead">
+    <h1 data-t="title">Reads Chinese licence plates from video</h1>
+    <p data-t="lead">Finds each plate, follows it from frame to frame, reads it on every frame, and the frames vote.</p>
+  </div>
+
+  <section class="viewer" id="viewer" role="tabpanel" tabindex="-1">
+    <div class="stage">
+      <div class="frame" id="frame">
+        <canvas id="picture" width="1280" height="720" role="img"></canvas>
+        <svg id="marks" viewBox="0 0 1280 720" aria-hidden="true"></svg>
+        <div class="drop" id="drop" hidden>
+          <svg class="glyph" viewBox="0 0 32 32" aria-hidden="true"><path d="M16 3 8 11l1.4 1.4L15 6.8V21h2V6.8l5.6 5.6L24 11zM5 20H3v7a2 2 0 0 0 2 2h22a2 2 0 0 0 2-2v-7h-2v7H5z"/></svg>
+          <h2 data-t="dropTitle">Read plates in your own photo or video</h2>
+          <p data-t="dropText">The file stays in this browser, it is not sent anywhere. The first time the page downloads two networks, 30 MB.</p>
+          <div class="actions">
+            <button type="button" class="primary" id="choose" data-t="choose">Choose a file</button>
+            <button type="button" class="tertiary" id="take" data-t="take">Take a frame of the example</button>
+          </div>
+          <ul id="facts"></ul>
+          <input type="file" id="file" accept="image/*,video/*" hidden>
+        </div>
+        <div class="busy" id="busy" hidden>
+          <p id="busy-text" role="status"></p>
+          <div class="meter"><i id="busy-bar"></i></div>
+          <button type="button" class="tertiary" id="stop" data-t="stop">Stop</button>
+        </div>
+      </div>
+
+      <div class="notice" id="notice" role="alert" hidden><p id="notice-text"></p><button type="button" class="ghost" id="notice-again" data-t="another">Choose another file</button></div>
+
+      <div class="transport" id="transport">
+        <button type="button" class="icon" id="back" data-label="back"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M13 4v12L6 10zM4 4h1.6v12H4z"/></svg></button>
+        <button type="button" class="icon" id="play" data-label="play"><svg viewBox="0 0 20 20" aria-hidden="true"><path class="go" d="M5 3v14l12-7z"/><path class="halt" d="M5 3h4v14H5zm6 0h4v14h-4z"/></svg></button>
+        <button type="button" class="icon" id="next" data-label="next"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 4v12l7-6zm7.4 0H16v12h-1.6z"/></svg></button>
+        <input type="range" id="seek" min="0" max="124" value="64" step="1" data-label="seek">
+        <output id="where" for="seek"></output>
+        <button type="button" class="ghost" id="live" data-t="live">Read this frame here</button>
+        <button type="button" class="ghost" id="another" data-t="another" hidden>Choose another file</button>
+      </div>
+
+      <div class="tracks" hidden>
+        <table id="tracks">
+          <thead><tr>
+            <th scope="col" data-t="colPlate">Plate, by vote</th>
+            <th scope="col" class="num" data-t="colFrames">Frames</th>
+            <th scope="col" class="strip-head"><span data-t="colFramesRead">Frame by frame</span></th>
+            <th scope="col" class="old" data-t="colOld">EasyOCR, by vote</th>
+          </tr></thead>
+          <tbody></tbody>
+        </table>
+        <div class="legend" id="legend"></div>
+      </div>
+    </div>
+
+    <aside class="panel" id="panel" hidden aria-labelledby="panel-title">
+      <div class="panel-head"><h2 id="panel-title"></h2><span id="panel-sub"></span></div>
+      <div class="cuts">
+        <figure><canvas id="cut" width="320" height="104" role="img"></canvas><figcaption data-t="cut">In the box of the detector</figcaption></figure>
+        <figure><canvas id="flat" width="320" height="104" role="img"></canvas><figcaption data-t="flat">Straightened by its corners</figcaption></figure>
+      </div>
+      <table class="places" id="places"><tbody></tbody></table>
+      <p class="verdict" id="verdict"></p>
+      <p class="aside" id="recorded" data-t="recorded">The example is recorded by a script from the same networks. EasyOCR weighs 37 MB and is not loaded here, its readings are recorded too.</p>
+    </aside>
+  </section>
+
+  <section class="accuracy" id="accuracy" role="tabpanel" aria-labelledby="tab-accuracy" tabindex="-1" hidden></section>
+</main>
+<noscript><p class="noscript">This page needs JavaScript: it runs two neural networks in the browser.</p></noscript>
+</body>
+</html>

@@ -6,6 +6,7 @@ import argparse
 import csv
 from collections import defaultdict
 
+from plate_reader import vote as vote_by_character
 from video_demo import vote
 
 
@@ -39,10 +40,13 @@ def score(truth_csv, readings_csv):
         seen += 1
         one += row["reading"] == best[1]
         voted += row["voted"] == best[1]
-        by_plate[best[1]].append(row["reading"])
-    final = [(vote(readings), plate) for plate, readings in by_plate.items()]
+        by_plate[best[1]].append((row["reading"], [float(p) for p in (row.get("sure") or "").split()]))
+    # The new reader says how sure it is of every character, and its vote uses that. EasyOCR's does not.
+    often = [(vote([text for text, _ in readings]), plate) for plate, readings in by_plate.items()]
+    final = [(vote_by_character(readings)[0] if readings[0][1] else text, plate)
+             for (text, plate), readings in zip(often, by_plate.values())]
     return {"views": sum(map(len, truth.values())), "seen": seen, "extra": extra, "one": one, "voted": voted,
-            "plates": len(plates), "final": sum(read == plate for read, plate in final),
+            "plates": len(plates), "final": sum(read == plate for read, plate in final), "often": sum(read == plate for read, plate in often),
             "province": sum(read[:1] == plate[0] for read, plate in final),
             "rest": sum(read[1:] == plate[1:] for read, plate in final)}
 
@@ -57,7 +61,8 @@ if __name__ == "__main__":
     print(f"plates found, frame by frame:            {part(s['seen'], s['views'])}")
     print(f"boxes where there is no plate:           {s['extra']}")
     print(f"read right from a single frame:          {part(s['one'], s['seen'])}")
-    print(f"right after a vote over 5 frames:        {part(s['voted'], s['seen'])}")
+    print(f"right after the vote, frame by frame:    {part(s['voted'], s['seen'])}")
     print(f"right after a vote over the whole track: {part(s['final'], s['plates'])}")
+    print(f"  if the most frequent text had won:     {part(s['often'], s['plates'])}")
     print(f"  the province:                          {part(s['province'], s['plates'])}")
     print(f"  the six letters and digits:            {part(s['rest'], s['plates'])}")

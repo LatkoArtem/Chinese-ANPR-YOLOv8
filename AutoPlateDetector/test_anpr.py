@@ -192,7 +192,8 @@ def run(tmp_path_factory):
 
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(video_demo, "draw_plate", draw_and_note)
-        tracks = video_demo.process(folder / "in.mp4", folder / "out.mp4", folder / "out.csv", detector(), models)
+        tracks = video_demo.process(folder / "in.mp4", folder / "out.mp4", folder / "out.csv", detector(),
+                                    video_demo.OldReader(models))
     with open(folder / "out.csv", newline="", encoding="utf-8") as f:
         return folder, tracks, list(csv.DictReader(f)), models, drawn
 
@@ -208,14 +209,14 @@ def test_a_moving_plate_keeps_its_number(run):
 def test_readings_of_two_plates_do_not_mix(run):
     _, tracks, rows, *_ = run
     # The stand-in for EasyOCR misreads only the province and the last character. The five between them name the plate.
-    seen = {track: {text[1:6] for text in readings} for track, readings in tracks.items()}
+    seen = {track: {text[1:6] for text, _ in readings} for track, readings in tracks.items()}
     assert sorted(seen.values(), key=min) == [{"Y7K31"}, {"Z20F6"}]
     assert all({r["voted"][1:6]} == seen[int(r["track"])] for r in rows)
 
 
 def test_voting_removes_single_misreadings(run):
     _, tracks, rows, *_ = run
-    assert {vote(readings) for readings in tracks.values()} == set(BLUES.values())
+    assert {vote([text for text, _ in readings]) for readings in tracks.values()} == set(BLUES.values())
     wrong = [r for r in rows if r["reading"] not in BLUES.values()]
     assert len(wrong) == 12
     # From the third frame on five readings hold at most two mistakes, and they differ.
@@ -355,7 +356,7 @@ def test_score(tmp_path):
                         "2,1,11,10,50,30,宁Z20F66,宁Z20F66\n"
                         "2,2,200,10,250,30,宁Z20F65,宁Z20F65\n"
                         "9,3,10,10,50,30,青Y7K31Q,青Y7K31Q\n", "utf-8")
-    assert score(truth, readings) == {"views": 5, "seen": 4, "extra": 1, "one": 1, "voted": 2, "plates": 2, "final": 1,
+    assert score(truth, readings) == {"views": 5, "seen": 4, "extra": 1, "one": 1, "voted": 2, "plates": 2, "final": 1, "often": 1,
                                       "province": 2, "rest": 1}
     assert overlap((0, 0, 10, 10), (5, 0, 15, 10)) == pytest.approx(1 / 3)
     assert overlap((0, 0, 10, 10), (20, 20, 30, 30)) == 0

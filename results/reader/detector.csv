@@ -1,0 +1,3 @@
+detector,photos,"found, overlap from 0.5, %","found, overlap from 0.7, %",mean overlap
+"8-bit weights, onnxruntime",900,99.0,96.7,0.891
+last.pt,900,99.0,96.7,0.891

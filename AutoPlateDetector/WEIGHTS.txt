@@ -1,0 +1,12 @@
+Licences of the networks. This note lies next to them in the repository and on the web page.
+
+last.pt, detector.onnx    AGPL-3.0, full text in AGPL-3.0.txt
+    The plate detector. Trained with Ultralytics YOLOv8 (https://github.com/ultralytics/ultralytics),
+    starting from its weights, and under its licence. detector.onnx is last.pt with the weights stored
+    in 8 bits, made by shrink.py.
+
+reader.onnx    MIT, like the code of this project
+    The plate reader. Trained from zero by train_reader.py, without Ultralytics.
+
+Source code of everything: https://github.com/LatkoArtem/Chinese-ANPR-YOLOv8
+Both were trained on CCPD (https://github.com/detectRecog/CCPD), which is under MIT.

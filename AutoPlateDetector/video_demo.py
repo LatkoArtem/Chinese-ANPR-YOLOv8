@@ -2,16 +2,17 @@
 
     python video_demo.py demo.mp4                     a video file
     python video_demo.py https://www.youtube.com/...  a link, downloaded with yt-dlp
+    python video_demo.py demo.mp4 --reader easyocr    the old reader, to compare
 
 Writes output/<name>_plates.mp4 with the plates drawn on it and output/<name>_plates.csv
-with every reading. The detector is last.pt, the text is read by EasyOCR.
+with every reading. The detector is last.pt, the reader is reader.onnx.
 """
 import argparse
 import csv
 import re
 import sys
 import time
-from collections import defaultdict, deque
+from collections import defaultdict
 from pathlib import Path
 from statistics import mode
 
@@ -19,19 +20,18 @@ import cv2
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
-HERE = Path(__file__).resolve().parent
+from plate_reader import ALPHANUM, HERE, PROVINCES, PlateReader
+from plate_reader import vote as vote_by_character
+
 CONF_THRESHOLD = 0.4
 IMGSZ = (736, 1184)
 MINI_W, MINI_H = 200, 50
-STABILIZE_FRAMES = 5  # number of frames for majority vote
-PLATE_LENGTH = 7      # province, letter, five letters or digits
+STABILIZE_FRAMES = 5  # number of frames for the majority vote of EasyOCR
+PLATE_LENGTH = 7      # province, letter, five letters or digits (EasyOCR only)
 PROVINCE_PART = 0.17  # the province takes this part of the plate, counted from the left
 UNKNOWN = "?"         # shown instead of a province that was not read
 
-PROVINCES = "皖沪津渝冀晋蒙辽吉黑苏浙京闽赣鲁豫鄂湘粤桂琼川贵云藏陕甘青宁新"
-# There is no I and no O on Chinese plates: they look like 1 and 0.
-ALPHANUM = "ABCDEFGHJKLMNPQRSTUVWXYZ0123456789"
-FIELDS = ["frame", "track", "x1", "y1", "x2", "y2", "reading", "voted"]
+FIELDS = ["frame", "track", "x1", "y1", "x2", "y2", "reading", "voted", "sure"]
 
 
 def vote(readings):
@@ -58,13 +58,50 @@ def read_line(reader, image, allowed, upscale):
     return "".join(text for _, text, _ in found).replace(" ", "")
 
 
-def ocr_plate(readers, frame, box, upscale):
+def ocr_plate(readers, frame, box, upscale, length=PLATE_LENGTH):
     """The Chinese model reads the first character, the English one the letters and digits."""
     chinese, english = readers
     province = read_line(chinese, get_plate_crop(frame, box, right=PROVINCE_PART), PROVINCES, upscale)[:1]
     # The English model turns the province into some letters first, so the end of the line is taken.
-    rest = read_line(english, get_plate_crop(frame, box, pad=2), ALPHANUM, upscale)[1 - PLATE_LENGTH:]
+    rest = read_line(english, get_plate_crop(frame, box, pad=2), ALPHANUM, upscale)[1 - length:]
     return (province or UNKNOWN) + rest
+
+
+def easyocr_readers():
+    import easyocr
+    import torch
+
+    # The plate is already found, so EasyOCR's own text detector is not needed. On the CPU it would also
+    # shrink its models to 8 bits, and then they read worse than on a GPU.
+    return [easyocr.Reader(languages, gpu=torch.cuda.is_available(), detector=False, quantize=False, verbose=False)
+            for languages in (["ch_sim", "en"], ["en"])]
+
+
+class OldReader:
+    """EasyOCR and a vote over the last five frames, as the project did before it had a reader of its own."""
+
+    def __init__(self, readers=None, upscale=2):
+        self.readers, self.upscale = readers or easyocr_readers(), upscale
+
+    def read(self, frame, boxes):
+        return [(ocr_plate(self.readers, frame, box, self.upscale), []) if get_plate_crop(frame, box, right=PROVINCE_PART).size
+                else None for box in boxes]
+
+    def vote(self, readings, last=STABILIZE_FRAMES):
+        return vote([text for text, _ in readings[-last:]])
+
+
+class OwnReader:
+    """reader.onnx and a vote over all frames of the plate, character by character."""
+
+    def __init__(self, reader=None):
+        self.reader = reader or PlateReader()
+
+    def read(self, frame, boxes):
+        return [found and found[:2] for found in self.reader(Image.fromarray(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)), boxes)]
+
+    def vote(self, readings, last=0):
+        return vote_by_character(readings[-last:])[0]
 
 
 def draw_plate(frame, box, crop, text, font):
@@ -83,8 +120,8 @@ def draw_plate(frame, box, crop, text, font):
         frame[top:top + MINI_H * 2, left:left + MINI_W] = cv2.cvtColor(np.array(sign), cv2.COLOR_RGB2BGR)
 
 
-def process(video, out_video, out_csv, model, readers, upscale=2):
-    """Runs detection, tracking, OCR and voting. Returns {track id: all its readings}."""
+def process(video, out_video, out_csv, model, reader):
+    """Runs detection, tracking, reading and voting. Returns {track id: all its readings (text, sure)}."""
     cap = cv2.VideoCapture(str(video))
     if not cap.isOpened():
         sys.exit(f"Cannot open {video} as a video")
@@ -93,7 +130,6 @@ def process(video, out_video, out_csv, model, readers, upscale=2):
     if not out.isOpened():
         sys.exit(f"Cannot write {out_video}")
     font = ImageFont.truetype(str(HERE / "fonts/NotoSansSC-Bold-plates.otf"), 32)
-    last = defaultdict(lambda: deque(maxlen=STABILIZE_FRAMES))
     everything = defaultdict(list)
     total, n = int(cap.get(cv2.CAP_PROP_FRAME_COUNT)), 0
     try:
@@ -109,14 +145,13 @@ def process(video, out_video, out_csv, model, readers, upscale=2):
                 annotated = frame.copy()
                 # A plate seen for the first time gets its id one frame later.
                 ids = [] if boxes.id is None else boxes.id.int().tolist()
-                for track, box in zip(ids, boxes.xyxy.int().tolist()):
-                    if not get_plate_crop(frame, box, right=PROVINCE_PART).size:
-                        continue
-                    reading = ocr_plate(readers, frame, box, upscale)
-                    last[track].append(reading)
+                places = boxes.xyxy.int().tolist() if ids else []
+                for track, box, reading in zip(ids, places, reader.read(frame, places) if ids else []):
+                    if not reading:
+                        continue  # the box has no area
                     everything[track].append(reading)
-                    voted = vote(last[track])
-                    table.writerow([n, track, *box, reading, voted])
+                    voted = reader.vote(everything[track])
+                    table.writerow([n, track, *box, reading[0], voted, " ".join(f"{p:.3f}" for p in reading[1])])
                     draw_plate(annotated, box, get_plate_crop(frame, box, 10), voted, font)
                 out.write(annotated)
                 n += 1
@@ -158,7 +193,8 @@ def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("video", help="path to a video file or a link")
     p.add_argument("--weights", type=Path, default=HERE / "last.pt")
-    p.add_argument("--upscale", type=float, default=2, help="enlarge a plate this many times before OCR (default 2)")
+    p.add_argument("--reader", choices=["own", "easyocr"], default="own", help="easyocr is the old one (default own)")
+    p.add_argument("--upscale", type=float, default=2, help="for easyocr: enlarge a plate this many times (default 2)")
     p.add_argument("--out", type=Path, default=Path("output"), help="folder for the results (default output)")
     a = p.parse_args()
     sys.stdout.reconfigure(encoding="utf-8")  # Git Bash on Windows cannot print 宁 without this
@@ -171,23 +207,18 @@ def main():
     a.out.mkdir(parents=True, exist_ok=True)
     video = download(a.video, a.out) if is_link else Path(a.video)
 
-    import easyocr
     import torch
 
-    gpu = torch.cuda.is_available()
-    print(f"Running on {torch.cuda.get_device_name() if gpu else 'the CPU'}")
-    # The plate is already found, so EasyOCR's own text detector is not needed. On the CPU it would also
-    # shrink its models to 8 bits, and then they read worse than on a GPU.
-    readers = [easyocr.Reader(languages, gpu=gpu, detector=False, quantize=False, verbose=False)
-               for languages in (["ch_sim", "en"], ["en"])]
+    print(f"Running on {torch.cuda.get_device_name() if torch.cuda.is_available() else 'the CPU'}")
+    reader = OwnReader() if a.reader == "own" else OldReader(upscale=a.upscale)
     out_video, out_csv = (a.out / f"{video.stem}_plates{ext}" for ext in (".mp4", ".csv"))
     start = time.time()
-    tracks = process(video, out_video, out_csv, model, readers, a.upscale)
+    tracks = process(video, out_video, out_csv, model, reader)
     print(f"Done in {time.time() - start:.0f} s")
     for track, readings in tracks.items():
-        best = vote(readings)
-        same = sum(r[1:] == best[1:] for r in readings) if best else 0
-        print(f"  plate {track}: {best or 'not read'}, letters and digits the same in {same} of {len(readings)} readings")
+        best = reader.vote(readings, last=0)
+        same = sum(text == best for text, _ in readings)
+        print(f"  plate {track}: {best or 'not read'}, read the same on {same} of {len(readings)} frames")
     if not tracks:
         print("  no plates found")
     print(f"Video: {out_video}\nEvery reading: {out_csv}")
